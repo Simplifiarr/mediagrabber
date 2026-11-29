@@ -1368,10 +1368,15 @@ async function resolveYoutubeChannelId(rawInput: string): Promise<string> {
     throw new Error(`Unable to look up YouTube channel (HTTP ${pageRes.status}).`);
   }
   const html = await pageRes.text();
+  // Use the page's own channel ID. A plain "channelId" can belong to another channel
+  // shown on the page (featured channels, collaborations, recommendations), so it is
+  // only a last resort.
   const idMatch =
-    html.match(/"channelId":"(UC[a-zA-Z0-9_-]{20,})"/) ||
     html.match(/<link[^>]+rel="canonical"[^>]+href="https:\/\/www\.youtube\.com\/channel\/(UC[a-zA-Z0-9_-]{20,})"/i) ||
-    html.match(/channel_id=(UC[a-zA-Z0-9_-]{20,})/);
+    html.match(/"externalId":"(UC[a-zA-Z0-9_-]{20,})"/) ||
+    html.match(/<meta[^>]+itemprop="(?:identifier|channelId)"[^>]+content="(UC[a-zA-Z0-9_-]{20,})"/i) ||
+    html.match(/"browseId":"(UC[a-zA-Z0-9_-]{20,})"/) ||
+    html.match(/"channelId":"(UC[a-zA-Z0-9_-]{20,})"/);
   if (!idMatch) {
     throw new Error('Could not find a YouTube channel ID (UC...) for that handle or URL.');
   }
