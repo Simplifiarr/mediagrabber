@@ -13,6 +13,25 @@
 #   <Music dir>\<Artist>\<Album>\cover.jpg
 # =====================================================
 
+function Reset-InheritedAcl {
+    # A same-volume move keeps the source's permissions (e.g. %TEMP% inside the user
+    # profile), which can lock out services like Jellyfin. Make the file inherit only
+    # from its new folder. Falls back to re-copying the file, since a fresh copy takes
+    # the folder's inherited permissions.
+    param([string]$Path)
+    if (-not $Path -or -not (Test-Path -LiteralPath $Path)) { return }
+    & icacls.exe $Path /reset /Q *> $null
+    if ($LASTEXITCODE -eq 0) { return }
+    $tmp = "$Path.mgacl"
+    try {
+        Copy-Item -LiteralPath $Path -Destination $tmp -Force -ErrorAction Stop
+        Move-Item -LiteralPath $tmp -Destination $Path -Force -ErrorAction Stop
+    } catch {
+        if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+        Write-Output "[mediagrabber] WARNING: could not reset permissions on ${Path}: $($_.Exception.Message)"
+    }
+}
+
 function ConvertTo-SafeName {
     param([string]$Name, [string]$Fallback = "Unknown")
     $clean = ("$Name" -replace '[<>:"/\\|?*\x00-\x1f]', '_').Trim(' ', '.')

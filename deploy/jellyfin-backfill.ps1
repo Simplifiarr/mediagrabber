@@ -33,7 +33,10 @@ $mode = if ($Apply) { "APPLY" } else { "DRY RUN" }
 Write-Host "==> Jellyfin backfill ($mode)" -ForegroundColor Cyan
 
 function Move-Sidecar([string]$From, [string]$To) {
-    if ((Test-Path -LiteralPath $From) -and -not (Test-Path -LiteralPath $To)) { Move-Item -LiteralPath $From -Destination $To }
+    if ((Test-Path -LiteralPath $From) -and -not (Test-Path -LiteralPath $To)) {
+        Move-Item -LiteralPath $From -Destination $To
+        Reset-InheritedAcl $To
+    }
 }
 
 function Remove-EmptyFolders([string]$Root) {
@@ -60,6 +63,7 @@ if (-not $SkipVideos -and $YouTubeDir -and (Test-Path -LiteralPath $YouTubeDir))
         if (-not $Apply) { continue }
         New-Item -ItemType Directory -Force -Path $dest | Out-Null
         if ($f.FullName -ne $target) { Move-Item -LiteralPath $f.FullName -Destination $target }
+        Reset-InheritedAcl $target
         Move-Sidecar (Join-Path $f.DirectoryName "$bn.info.json") (Join-Path $dest "$bn.info.json")
         foreach ($ext in ".jpg", ".webp", ".png", ".jpeg") {
             Move-Sidecar (Join-Path $f.DirectoryName "$bn$ext") (Join-Path $dest "$bn-thumb$ext")
@@ -114,11 +118,12 @@ if (-not $SkipMusic -and $MusicDir -and (Test-Path -LiteralPath $MusicDir)) {
             continue
         }
         Move-Item -LiteralPath $tmpOut -Destination $target
+        Reset-InheritedAcl $target
         Remove-Item -LiteralPath $f.FullName
         Move-Sidecar $infoPath (Join-Path $dest "$bn.info.json")
         if ($cover) {
             $coverDest = Join-Path $dest ("cover" + [IO.Path]::GetExtension($cover))
-            if (Test-Path -LiteralPath $coverDest) { Remove-Item -LiteralPath $cover } else { Move-Item -LiteralPath $cover -Destination $coverDest }
+            if (Test-Path -LiteralPath $coverDest) { Remove-Item -LiteralPath $cover } else { Move-Item -LiteralPath $cover -Destination $coverDest; Reset-InheritedAcl $coverDest }
         }
     }
     if ($Apply) { Remove-EmptyFolders $MusicDir }

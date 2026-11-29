@@ -124,6 +124,7 @@ if ($Engine -eq "SPOTIFY") {
     if ($env:GRAB_EXTRA_SPOTIFY) { $ArgsList += ($env:GRAB_EXTRA_SPOTIFY -split '\s+' | Where-Object { $_ }) }
 
     Write-GrabLog "Running spotdl..."
+    $SpotifyStart = (Get-Date).AddSeconds(-5)
     & $SpotDl @ArgsList 2>&1 | ForEach-Object {
         $line = "$_"
         Write-Output $line
@@ -136,6 +137,11 @@ if ($Engine -eq "SPOTIFY") {
         }
     }
     $ExitCode = $LASTEXITCODE
+    # spotdl may build files elsewhere and move them in; make sure each new file
+    # takes the library folder's permissions.
+    Get-ChildItem -Path $MusicDir -Recurse -File -ErrorAction SilentlyContinue |
+        Where-Object { $_.LastWriteTime -ge $SpotifyStart } |
+        ForEach-Object { Reset-InheritedAcl $_.FullName }
     if ($ExitCode -eq 0) {
         $Latest = Get-ChildItem -Path $MusicDir -Recurse -File -Include *.mp3,*.flac,*.m4a,*.opus -ErrorAction SilentlyContinue |
             Sort-Object LastWriteTime -Descending | Select-Object -First 1
@@ -171,7 +177,8 @@ if ($Engine -eq "GALLERY") {
             $FinalDir = if ($FolderStructure -eq "flat") { $GalleryDir } else { Join-Path $GalleryDir "Unsorted" }
             New-Item -ItemType Directory -Force -Path $FinalDir | Out-Null
             $Dest = Join-Path $FinalDir $Latest.Name
-            Move-Item -Force -Path $Latest.FullName -Destination $Dest
+            Move-Item -Force -LiteralPath $Latest.FullName -Destination $Dest
+            Reset-InheritedAcl $Dest
             Write-GrabLog "FINAL_FILE: $Dest"
         }
     }
@@ -258,6 +265,7 @@ foreach ($MediaFile in $MediaFiles) {
 
         $DestMedia = Join-Path $FinalDir $MediaFile.Name
         Move-Item -Force -LiteralPath $MediaFile.FullName -Destination $DestMedia -ErrorAction Stop
+        Reset-InheritedAcl $DestMedia
         $Moved++
 
         foreach ($ext in @(".jpg", ".webp", ".jpeg", ".png")) {
@@ -273,10 +281,13 @@ foreach ($MediaFile in $MediaFiles) {
                 $DestThumb = Join-Path $FinalDir "$BaseName$ext"
             }
             Move-Item -Force -LiteralPath $ThumbPath -Destination $DestThumb
+            Reset-InheritedAcl $DestThumb
             Write-GrabLog "FINAL_THUMB: $DestThumb"
         }
         if (Test-Path -LiteralPath $InfoPath) {
-            Move-Item -Force -LiteralPath $InfoPath -Destination (Join-Path $FinalDir "$BaseName.info.json")
+            $DestInfo = Join-Path $FinalDir "$BaseName.info.json"
+            Move-Item -Force -LiteralPath $InfoPath -Destination $DestInfo
+            Reset-InheritedAcl $DestInfo
         }
         if ($JellyfinLayout -and -not $AudioOnly -and $InfoObj) {
             Write-EpisodeNfo $InfoObj (Join-Path $FinalDir "$BaseName.nfo")

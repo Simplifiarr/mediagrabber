@@ -4,7 +4,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import crypto from 'crypto';
-import { execFile, spawn, ChildProcess } from 'child_process';
+import { execFile, execFileSync, spawn, ChildProcess } from 'child_process';
 import { promisify } from 'util';
 import multer from 'multer';
 import dotenv from 'dotenv';
@@ -257,18 +257,51 @@ function safePathWithinLibraries(targetPath: string, settings?: any): string | n
   return null;
 }
 
+// Copy through a temp name in the destination folder, so a failed copy never
+// leaves a partial file at the final path.
+function copyFileAtomic(src: string, dest: string) {
+  const tmp = `${dest}.mgcopy-${process.pid}`;
+  try {
+    fs.copyFileSync(src, tmp);
+    fs.renameSync(tmp, dest);
+  } catch (err) {
+    try { fs.unlinkSync(tmp); } catch { /* not created */ }
+    throw err;
+  }
+}
+
+// Windows: a same-volume rename keeps the source's ACL (for example a temp folder
+// inside the user profile), so services such as Jellyfin may be denied access.
+// Reset the file to inherit only from its new folder. Linux: no-op.
+function inheritFolderPermissions(file: string) {
+  if (!IS_WINDOWS) return;
+  try {
+    execFileSync('icacls', [file, '/reset', '/Q'], { stdio: 'ignore', windowsHide: true, timeout: 15000 });
+    return;
+  } catch {
+    // fall through to the copy fallback
+  }
+  // A fresh copy made by CopyFile takes the destination folder's inherited ACL.
+  try {
+    copyFileAtomic(file, file);
+  } catch (err: any) {
+    console.warn(`[mediagrabber] Could not reset permissions on ${file}: ${err?.message || err}`);
+  }
+}
+
 function moveFileSafe(src: string, dest: string) {
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   try {
     fs.renameSync(src, dest);
   } catch (err: any) {
     if (err?.code === 'EXDEV') {
-      fs.copyFileSync(src, dest);
+      copyFileAtomic(src, dest);
       fs.unlinkSync(src);
-    } else {
-      throw err;
+      return;
     }
+    throw err;
   }
+  inheritFolderPermissions(dest);
 }
 
 function getWinExtraToolDirs(): string[] {
