@@ -219,7 +219,8 @@ if ($EmbedSubs -and (-not $AudioOnly)) { $ArgsList += @("--write-subs", "--write
 if ($SponsorBlock) { $ArgsList += @("--sponsorblock-remove", "sponsor") }
 
 if ($AudioOnly) {
-    $ArgsList += Get-AudioTagArgs $Tag
+    $AudioTagForArgs = switch ($env:GRAB_LAYOUT) { "audiobook" { "audiobooks" } "podcast" { "podcasts" } default { $Tag } }
+    $ArgsList += Get-AudioTagArgs $AudioTagForArgs
     $ArgsList += @("--extract-audio", "--audio-format", $AudioFormat, "--audio-quality", "0", "-o", $YtRelOut)
 } else {
     $ArgsList += @("-f", "bv*[height<=$VideoRes]+ba/b[height<=$VideoRes]/b", "--merge-output-format", $Container, "-o", $YtRelOut)
@@ -258,7 +259,8 @@ foreach ($MediaFile in $MediaFiles) {
         } elseif ($FolderStructure -eq "flat") {
             $FinalDir = $BaseDestRoot
         } else {
-            $Layout = Get-TagLayout $Tag $AudioOnly
+            # The server sends the layout (needed for custom tags); fall back to the tag name.
+            $Layout = if ($env:GRAB_LAYOUT) { $env:GRAB_LAYOUT } else { Get-TagLayout $Tag $AudioOnly }
             $FinalDir = switch ($Layout) {
                 "movie"      { Get-MovieFolder $InfoObj $BaseDestRoot }
                 "musicvideo" { Get-MusicVideoFolder $InfoObj $BaseDestRoot }

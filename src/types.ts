@@ -257,12 +257,25 @@ export interface YoutubeFeedVideoWithStatus extends YoutubeFeedVideo {
   downloaded?: boolean;
 }
 
-export type LibraryTagId = 'movies' | 'tv' | 'youtube' | 'music_videos' | 'music' | 'audiobooks' | 'podcasts';
+// Built-in tags (movies, tv, youtube, music_videos, music, audiobooks, podcasts) or custom-<name>.
+export type LibraryTagId = string;
+
+export type LibraryLayout = 'episode' | 'movie' | 'musicvideo' | 'album' | 'audiobook' | 'podcast';
+
+export interface SimplifiarrSource {
+  file: string;
+  service: string;
+  url: string;
+  drives: number;
+  modified: string;
+}
 
 export interface LibraryTagInfo {
   id: LibraryTagId;
   label: string;
   mode: 'video' | 'audio';
+  layout: LibraryLayout;
+  custom?: boolean;
 }
 
 export interface LibraryDrive {

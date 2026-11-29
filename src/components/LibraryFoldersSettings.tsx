@@ -1,6 +1,29 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { DownloadCloud, HardDrive, Plus, Save, Trash2 } from 'lucide-react';
-import { LibraryDrive, LibraryTagInfo, LibraryTagId } from '../types';
+import { LibraryDrive, LibraryLayout, LibraryTagInfo, LibraryTagId, SimplifiarrSource } from '../types';
+
+const LAYOUT_LABEL: Record<LibraryLayout, string> = {
+  episode: 'saved like a show',
+  movie: 'saved like a movie',
+  musicvideo: 'saved like music videos',
+  album: 'saved like music',
+  audiobook: 'saved like an audiobook',
+  podcast: 'saved like a podcast',
+};
+const LAYOUT_MODE: Record<LibraryLayout, 'video' | 'audio'> = {
+  episode: 'video',
+  movie: 'video',
+  musicvideo: 'video',
+  album: 'audio',
+  audiobook: 'audio',
+  podcast: 'audio',
+};
+
+function sourceLabel(s: SimplifiarrSource): string {
+  const port = s.url.match(/:(\d+)\/?$/)?.[1];
+  const who = s.service ? `${s.service}${port ? ` (port ${port})` : ''}` : s.file;
+  return `${who} · ${s.drives} drive${s.drives === 1 ? '' : 's'}`;
+}
 
 interface Props {
   onNotify: (type: 'info' | 'success' | 'error', msg: string) => void;
@@ -19,7 +42,8 @@ export const LibraryFoldersSettings: React.FC<Props> = ({ onNotify }) => {
   const [drives, setDrives] = useState<LibraryDrive[]>([]);
   const [defaults, setDefaults] = useState<Partial<Record<LibraryTagId, string>>>({});
   const [notSaved, setNotSaved] = useState(false);
-  const [simplifiarr, setSimplifiarr] = useState(false);
+  const [sources, setSources] = useState<SimplifiarrSource[]>([]);
+  const [source, setSource] = useState('');
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -31,7 +55,10 @@ export const LibraryFoldersSettings: React.FC<Props> = ({ onNotify }) => {
     setDrives(d.drives || []);
     setDefaults(d.defaults || {});
     setNotSaved(Boolean(d.not_saved_yet));
-    setSimplifiarr(Boolean(d.simplifiarr_available));
+    const found: SimplifiarrSource[] = d.simplifiarr_sources || [];
+    setSources(found);
+    // Newest settings first; keep the user's choice if it is still there.
+    setSource((prev) => (found.some((s) => s.file === prev) ? prev : found[0]?.file || ''));
     setDirty(false);
   }, []);
 
@@ -64,23 +91,46 @@ export const LibraryFoldersSettings: React.FC<Props> = ({ onNotify }) => {
     });
   };
 
+  const removeCustomTag = (id: LibraryTagId) =>
+    change(() => {
+      setTags((prev) => prev.filter((t) => t.id !== id));
+      setDrives((prev) =>
+        prev.map((d) => {
+          const paths = { ...d.paths };
+          delete paths[id];
+          return { ...d, paths };
+        })
+      );
+      setDefaults((prev) => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+    });
+
   const addDrive = () =>
     change(() => setDrives((prev) => [...prev, { name: `Drive ${prev.length + 1}`, root: '', enabled: true, paths: {} }]));
 
   const importSimplifiarr = async () => {
-    const res = await fetch('/api/libraries/simplifiarr');
+    const res = await fetch(`/api/libraries/simplifiarr${source ? `?source=${encodeURIComponent(source)}` : ''}`);
     const d = await res.json().catch(() => ({}));
     if (!res.ok) {
       onNotify('error', d.error || 'Could not read Simplifiarr settings.');
       return;
     }
     const imported: LibraryDrive[] = d.drives || [];
+    // Simplifiarr custom libraries (e.g. "Kids Movies") become custom tags.
+    const newTags: LibraryTagInfo[] = (d.custom_tags || [])
+      .filter((t: any) => !tags.some((x) => x.id === t.id))
+      .map((t: any) => ({ id: t.id, label: t.label, layout: t.layout, mode: LAYOUT_MODE[t.layout as LibraryLayout], custom: true }));
+    const allTags = [...tags, ...newTags];
+    setTags(allTags);
     // Imported drives replace drives with the same name; other drives (e.g. your
     // current YouTube folder) stay so nothing is lost. Review, then Save.
     const importedNames = new Set(imported.map((x) => x.name));
     const merged = [...imported, ...drives.filter((x) => !importedNames.has(x.name))];
     const nextDefaults = { ...defaults };
-    for (const t of tags) {
+    for (const t of allTags) {
       const current = nextDefaults[t.id];
       if (current && merged.some((x) => x.name === current && x.paths[t.id])) continue;
       const first = merged.find((x) => x.enabled !== false && x.paths[t.id]);
@@ -90,7 +140,12 @@ export const LibraryFoldersSettings: React.FC<Props> = ({ onNotify }) => {
       setDrives(merged);
       setDefaults(nextDefaults);
     });
-    onNotify('info', `Imported ${imported.length} drive${imported.length === 1 ? '' : 's'} from Simplifiarr. Review the folders, then Save.`);
+    onNotify(
+      'info',
+      `Imported ${imported.length} drive${imported.length === 1 ? '' : 's'}${
+        newTags.length ? ` and ${newTags.length} custom librar${newTags.length === 1 ? 'y' : 'ies'} (${newTags.map((t) => t.label).join(', ')})` : ''
+      } from Simplifiarr. Review the folders, then Save.`
+    );
   };
 
   const save = async () => {
@@ -99,7 +154,11 @@ export const LibraryFoldersSettings: React.FC<Props> = ({ onNotify }) => {
       const res = await fetch('/api/libraries', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ drives, defaults }),
+        body: JSON.stringify({
+          drives,
+          defaults,
+          custom_tags: tags.filter((t) => t.custom).map((t) => ({ id: t.id, label: t.label, layout: t.layout })),
+        }),
       });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -134,10 +193,27 @@ export const LibraryFoldersSettings: React.FC<Props> = ({ onNotify }) => {
           )}
         </div>
         <div className="flex flex-wrap gap-2">
-          {simplifiarr && (
+          {sources.length > 1 && (
+            <select
+              value={source}
+              onChange={(e) => setSource(e.target.value)}
+              aria-label="Simplifiarr install to import from"
+              title={source}
+              className="px-2 py-1.5 rounded-lg border text-xs outline-none max-w-[16rem]"
+              style={field}
+            >
+              {sources.map((s) => (
+                <option key={s.file} value={s.file}>
+                  {sourceLabel(s)}
+                </option>
+              ))}
+            </select>
+          )}
+          {sources.length > 0 && (
             <button
               type="button"
               onClick={() => void importSimplifiarr()}
+              title={source}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium"
               style={{ ...field }}
             >
@@ -226,7 +302,14 @@ export const LibraryFoldersSettings: React.FC<Props> = ({ onNotify }) => {
             const options = drives.filter((d) => d.enabled !== false && String(d.paths[t.id] || '').trim());
             return (
               <label key={t.id} className="flex items-center gap-2 text-xs">
-                <span className="w-24 shrink-0 font-medium">{t.label}</span>
+                <span className="w-24 shrink-0 font-medium" title={t.custom ? `Custom tag, ${LAYOUT_LABEL[t.layout]}` : undefined}>
+                  {t.label}
+                  {t.custom && (
+                    <span className="block text-[10px] font-normal" style={muted}>
+                      {LAYOUT_LABEL[t.layout]}
+                    </span>
+                  )}
+                </span>
                 <select
                   value={defaults[t.id] || ''}
                   onChange={(e) => change(() => setDefaults((prev) => ({ ...prev, [t.id]: e.target.value })))}
@@ -241,6 +324,18 @@ export const LibraryFoldersSettings: React.FC<Props> = ({ onNotify }) => {
                     </option>
                   ))}
                 </select>
+                {t.custom && (
+                  <button
+                    type="button"
+                    onClick={() => removeCustomTag(t.id)}
+                    aria-label={`Remove the ${t.label} tag`}
+                    title="Remove this custom tag"
+                    className="p-1 rounded hover:text-red-400"
+                    style={muted}
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </label>
             );
           })}

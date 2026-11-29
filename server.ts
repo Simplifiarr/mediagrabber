@@ -240,34 +240,85 @@ function resolveJobBaseDir(engine: string, settings: any): string {
 // Laid out like Simplifiarr's drive profiles: each drive has one library folder per
 // media type ("tag"), and each tag has a default drive. A download's tag decides its
 // folder, its format (video or audio) and the layout grab.ps1 uses for Jellyfin.
-type LibraryTag = 'movies' | 'tv' | 'youtube' | 'music_videos' | 'music' | 'audiobooks' | 'podcasts';
-const LIBRARY_TAGS: { id: LibraryTag; label: string; mode: 'video' | 'audio' }[] = [
-  { id: 'youtube', label: 'YouTube', mode: 'video' },
-  { id: 'movies', label: 'Movies', mode: 'video' },
-  { id: 'tv', label: 'TV', mode: 'video' },
-  { id: 'music_videos', label: 'Music Videos', mode: 'video' },
-  { id: 'music', label: 'Music', mode: 'audio' },
-  { id: 'audiobooks', label: 'Audiobooks', mode: 'audio' },
-  { id: 'podcasts', label: 'Podcasts', mode: 'audio' },
+// A tag id: one of the built-in tags below, or a custom tag ("custom-<name>") such as
+// a Simplifiarr custom library (e.g. "Kids Movies").
+type LibraryTag = string;
+// How grab.ps1 lays files out for Jellyfin (see Get-TagLayout in grab-jellyfin.ps1).
+type LibraryLayout = 'episode' | 'movie' | 'musicvideo' | 'album' | 'audiobook' | 'podcast';
+const LAYOUT_MODE: Record<LibraryLayout, 'video' | 'audio'> = {
+  episode: 'video',
+  movie: 'video',
+  musicvideo: 'video',
+  album: 'audio',
+  audiobook: 'audio',
+  podcast: 'audio',
+};
+interface LibraryTagInfo {
+  id: LibraryTag;
+  label: string;
+  mode: 'video' | 'audio';
+  layout: LibraryLayout;
+  custom?: boolean;
+}
+const LIBRARY_TAGS: LibraryTagInfo[] = [
+  { id: 'youtube', label: 'YouTube', mode: 'video', layout: 'episode' },
+  { id: 'movies', label: 'Movies', mode: 'video', layout: 'movie' },
+  { id: 'tv', label: 'TV', mode: 'video', layout: 'episode' },
+  { id: 'music_videos', label: 'Music Videos', mode: 'video', layout: 'musicvideo' },
+  { id: 'music', label: 'Music', mode: 'audio', layout: 'album' },
+  { id: 'audiobooks', label: 'Audiobooks', mode: 'audio', layout: 'audiobook' },
+  { id: 'podcasts', label: 'Podcasts', mode: 'audio', layout: 'podcast' },
 ];
 interface LibraryDrive {
   name: string;
   root: string;
   enabled: boolean;
-  paths: Partial<Record<LibraryTag, string>>;
+  paths: Record<LibraryTag, string>;
 }
 interface LibraryConfig {
   drives: LibraryDrive[];
-  defaults: Partial<Record<LibraryTag, string>>;
+  defaults: Record<LibraryTag, string>;
   migrated: boolean;
 }
 
+function isLibraryLayout(value: unknown): value is LibraryLayout {
+  return typeof value === 'string' && value in LAYOUT_MODE;
+}
+
+// Built-in tags plus custom tags saved in settings.
+function getLibraryTags(settings?: any): LibraryTagInfo[] {
+  const s = settings || readJson<any>(SETTINGS_FILE, {});
+  const custom: LibraryTagInfo[] = (Array.isArray(s.library_custom_tags) ? s.library_custom_tags : [])
+    .filter((t: any) => t && typeof t.id === 'string' && t.id.startsWith('custom-') && isLibraryLayout(t.layout))
+    .map((t: any) => ({
+      id: t.id,
+      label: String(t.label || t.id),
+      layout: t.layout,
+      mode: LAYOUT_MODE[t.layout as LibraryLayout],
+      custom: true,
+    }));
+  return [...LIBRARY_TAGS, ...custom];
+}
+
+function findLibraryTag(tag: unknown, settings?: any): LibraryTagInfo | undefined {
+  return typeof tag === 'string' ? getLibraryTags(settings).find((t) => t.id === tag) : undefined;
+}
+
 function isLibraryTag(value: unknown): value is LibraryTag {
-  return typeof value === 'string' && LIBRARY_TAGS.some((t) => t.id === value);
+  return Boolean(findLibraryTag(value));
 }
 
 function libraryTagMode(tag: LibraryTag): 'video' | 'audio' {
-  return LIBRARY_TAGS.find((t) => t.id === tag)?.mode || 'video';
+  return findLibraryTag(tag)?.mode || 'video';
+}
+
+function libraryTagLayout(tag: LibraryTag): LibraryLayout {
+  return findLibraryTag(tag)?.layout || 'episode';
+}
+
+function customTagId(label: string): string {
+  const slug = label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  return `custom-${slug || 'library'}`;
 }
 
 function getLibraryConfig(settings?: any): LibraryConfig {
@@ -304,7 +355,7 @@ function resolveTagDestination(
   settings?: any
 ): { dir: string; drive: string; tag: LibraryTag } {
   const cfg = getLibraryConfig(settings);
-  const label = LIBRARY_TAGS.find((t) => t.id === tag)?.label || tag;
+  const label = findLibraryTag(tag, settings)?.label || tag;
   const enabled = cfg.drives.filter((d) => d.enabled !== false);
   const wanted = driveName || cfg.defaults[tag];
   let drive = wanted ? enabled.find((d) => d.name === wanted) : undefined;
@@ -1988,6 +2039,7 @@ async function startServer() {
           GRAB_MUSIC_DIR: musicDir,
           GRAB_GALLERY_DIR: galleryDir,
           GRAB_TAG: destination.tag,
+          GRAB_LAYOUT: libraryTagLayout(destination.tag),
           GRAB_COOKIES_YOUTUBE: String(settings.cookies_youtube_path || ''),
           GRAB_COOKIES_GALLERY: String(settings.cookies_gallery_path || ''),
           GRAB_VIDEO_RES: String(settings.video_res || '1080'),
@@ -5074,28 +5126,105 @@ async function startServer() {
   });
 
   // ---- Library folders (drives and tags) ----
-  function simplifiarrSettingsPath(): string {
-    return (
-      process.env.SIMPLIFIARR_SETTINGS ||
-      path.join(process.env.ProgramData || 'C:\\ProgramData', 'Simplifiarr', 'settings.json')
-    );
+  interface SimplifiarrSource {
+    file: string;
+    service: string;
+    url: string;
+    drives: number;
+    modified: string;
+  }
+  let simplifiarrSourceCache: { ts: number; list: SimplifiarrSource[] } = { ts: 0, list: [] };
+
+  // Finds Simplifiarr settings files: from Windows services running Simplifiarr
+  // (their --Simplifiarr:DataPath, or the default ProgramData\Simplifiarr), from
+  // ProgramData\Simplifiarr* folders, and from SIMPLIFIARR_SETTINGS. Newest first.
+  async function findSimplifiarrSources(): Promise<SimplifiarrSource[]> {
+    if (!IS_WINDOWS) return [];
+    if (Date.now() - simplifiarrSourceCache.ts < 60_000) return simplifiarrSourceCache.list;
+    const programData = process.env.ProgramData || 'C:\\ProgramData';
+    const found = new Map<string, { file: string; service: string; url: string }>();
+    const add = (dir: string, service = '', url = '') => {
+      const file = path.join(dir, 'settings.json');
+      const key = file.toLowerCase();
+      if (!found.has(key) || (service && !found.get(key)!.service)) found.set(key, { file, service, url });
+    };
+    if (process.env.SIMPLIFIARR_SETTINGS) add(path.dirname(process.env.SIMPLIFIARR_SETTINGS), 'SIMPLIFIARR_SETTINGS');
+    try {
+      const psBin = resolveExecutable('pwsh') || resolveExecutable('powershell') || 'powershell.exe';
+      const { stdout } = await execFileAsync(
+        psBin,
+        [
+          '-NoProfile',
+          '-Command',
+          "Get-CimInstance Win32_Service | Where-Object { $_.PathName -match 'Simplifiarr' } | ForEach-Object { $_.Name + '|' + $_.PathName }",
+        ],
+        { timeout: 15000, windowsHide: true }
+      );
+      for (const line of stdout.split(/\r?\n/)) {
+        const [name, ...rest] = line.split('|');
+        const cmd = rest.join('|');
+        if (!name || !cmd) continue;
+        const dataArg = cmd.match(/--Simplifiarr:DataPath=(?:"([^"]+)"|(\S+))/i);
+        const urlArg = cmd.match(/Url=(\S+)/i);
+        add(dataArg ? dataArg[1] || dataArg[2] : path.join(programData, 'Simplifiarr'), name.trim(), urlArg ? urlArg[1] : '');
+      }
+    } catch {
+      // no PowerShell or no access: fall back to the folder scan below
+    }
+    try {
+      for (const entry of fs.readdirSync(programData, { withFileTypes: true })) {
+        if (entry.isDirectory() && /^simplifiarr/i.test(entry.name)) add(path.join(programData, entry.name));
+      }
+    } catch {
+      // ignore
+    }
+    const list: SimplifiarrSource[] = [];
+    for (const meta of found.values()) {
+      const file = path.resolve(meta.file);
+      try {
+        const stat = fs.statSync(file);
+        const sx = JSON.parse(fs.readFileSync(file, 'utf-8'));
+        const drives = Array.isArray(sx?.DriveProfiles) ? sx.DriveProfiles.length : 0;
+        list.push({ file, service: meta.service, url: meta.url, drives, modified: stat.mtime.toISOString() });
+      } catch {
+        // missing or unreadable
+      }
+    }
+    list.sort((a, b) => b.modified.localeCompare(a.modified));
+    simplifiarrSourceCache = { ts: Date.now(), list };
+    return list;
   }
 
-  app.get('/api/libraries', (_req, res) => {
+  app.get('/api/libraries', async (_req, res) => {
     if (!getActiveUser()) return res.status(401).json({ error: 'Sign in required.' });
-    const cfg = getLibraryConfig();
+    const settings = readJson<any>(SETTINGS_FILE, {});
+    const cfg = getLibraryConfig(settings);
+    const sources = await findSimplifiarrSources();
     res.json({
-      tags: LIBRARY_TAGS,
+      tags: getLibraryTags(settings),
       drives: cfg.drives,
       defaults: cfg.defaults,
       not_saved_yet: cfg.migrated,
-      simplifiarr_available: IS_WINDOWS && fs.existsSync(simplifiarrSettingsPath()),
+      simplifiarr_available: sources.length > 0,
+      simplifiarr_sources: sources,
     });
   });
 
   app.post('/api/libraries', (req, res) => {
     const active = getActiveUser();
     if (!active || active.role !== 'admin') return res.status(403).json({ error: 'Administrator privileges required.' });
+
+    // Custom tags (e.g. Simplifiarr custom libraries) come with the drives.
+    const customTags: { id: string; label: string; layout: LibraryLayout }[] = [];
+    for (const t of Array.isArray(req.body?.custom_tags) ? req.body.custom_tags : []) {
+      const label = String(t?.label || '').trim();
+      if (!label || !isLibraryLayout(t?.layout)) continue;
+      const id = typeof t?.id === 'string' && t.id.startsWith('custom-') ? t.id : customTagId(label);
+      if (LIBRARY_TAGS.some((b) => b.id === id) || customTags.some((c) => c.id === id)) continue;
+      customTags.push({ id, label, layout: t.layout });
+    }
+    const allTags: { id: string; label: string }[] = [...LIBRARY_TAGS, ...customTags];
+
     const rawDrives: any[] = Array.isArray(req.body?.drives) ? req.body.drives : [];
     const names = new Set<string>();
     const drives: LibraryDrive[] = [];
@@ -5105,7 +5234,7 @@ async function startServer() {
       if (names.has(name.toLowerCase())) return res.status(400).json({ error: `Two drives are named "${name}".` });
       names.add(name.toLowerCase());
       const paths: LibraryDrive['paths'] = {};
-      for (const t of LIBRARY_TAGS) {
+      for (const t of allTags) {
         const raw = String(d?.paths?.[t.id] || '').trim();
         if (!raw) continue;
         const safe = isSafeLibraryBasePath(raw);
@@ -5118,30 +5247,66 @@ async function startServer() {
     }
     if (drives.length === 0) return res.status(400).json({ error: 'Add at least one drive.' });
     const defaults: LibraryConfig['defaults'] = {};
-    for (const t of LIBRARY_TAGS) {
+    for (const t of allTags) {
       const want = String(req.body?.defaults?.[t.id] || '').trim();
       if (want && drives.some((d) => d.name === want)) defaults[t.id] = want;
     }
     const settings = readJson<any>(SETTINGS_FILE, {});
     settings.library_drives = drives;
     settings.library_tag_defaults = defaults;
+    settings.library_custom_tags = customTags;
     writeJson(SETTINGS_FILE, settings);
-    res.json({ ok: true, drives, defaults });
+    res.json({ ok: true, drives, defaults, tags: getLibraryTags(settings) });
   });
 
-  // Reads Simplifiarr's drive profiles and maps them to MediaGrabber drives.
+  // Reads Simplifiarr's drive profiles and maps them to MediaGrabber drives and tags.
   // Nothing is saved; the page shows the result for review first.
-  app.get('/api/libraries/simplifiarr', (_req, res) => {
+  app.get('/api/libraries/simplifiarr', async (req, res) => {
     const active = getActiveUser();
     if (!active || active.role !== 'admin') return res.status(403).json({ error: 'Administrator privileges required.' });
-    const file = simplifiarrSettingsPath();
-    if (!fs.existsSync(file)) return res.status(404).json({ error: `Simplifiarr settings not found at ${file}.` });
+    const sources = await findSimplifiarrSources();
+    const wanted = String(req.query.source || '').trim();
+    // Only files that were found as Simplifiarr settings can be read.
+    const source = wanted ? sources.find((s) => s.file.toLowerCase() === path.resolve(wanted).toLowerCase()) : sources[0];
+    if (!source) return res.status(404).json({ error: 'No Simplifiarr settings were found on this PC.' });
     try {
-      const sx = JSON.parse(fs.readFileSync(file, 'utf-8'));
+      const sx = JSON.parse(fs.readFileSync(source.file, 'utf-8'));
       const profiles: any[] = Array.isArray(sx?.DriveProfiles) ? sx.DriveProfiles : [];
+      const norm = (v: string) => v.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+      // Simplifiarr custom libraries: { Id, Name, Kind }. A name that matches a
+      // built-in tag (YouTube, Music Videos...) fills that tag; others become custom tags.
+      const libKinds: Record<string, LibraryLayout> = {
+        movies: 'movie',
+        movie: 'movie',
+        tv: 'episode',
+        videos: 'episode',
+        video: 'episode',
+        music: 'album',
+        audiobooks: 'audiobook',
+        books: 'audiobook',
+        podcasts: 'podcast',
+      };
+      const customTags: { id: string; label: string; layout: LibraryLayout }[] = [];
+      const tagForCustom = new Map<string, string>();
+      for (const lib of Array.isArray(sx?.CustomLibraries) ? sx.CustomLibraries : []) {
+        const name = String(lib?.Name || '').trim();
+        const id = String(lib?.Id || '').trim();
+        if (!name || !id) continue;
+        const builtin = LIBRARY_TAGS.find((t) => norm(t.label) === norm(name) || norm(t.id) === norm(name));
+        if (builtin) {
+          tagForCustom.set(id, builtin.id);
+          continue;
+        }
+        const tagId = customTagId(name);
+        const layout = libKinds[norm(String(lib?.Kind || ''))] || 'episode';
+        if (!customTags.some((c) => c.id === tagId)) customTags.push({ id: tagId, label: name, layout });
+        tagForCustom.set(id, tagId);
+      }
+
       const drives: LibraryDrive[] = profiles.map((dp) => {
         const paths: LibraryDrive['paths'] = {};
-        const put = (tag: LibraryTag, value: unknown) => {
+        const put = (tag: string, value: unknown) => {
           const v = String(value || '').trim();
           if (v) paths[tag] = v;
         };
@@ -5149,13 +5314,11 @@ async function startServer() {
         put('tv', dp.TvLibraryPath);
         put('music', dp.MusicLibraryPath);
         put('audiobooks', dp.AudiobookLibraryPath);
-        // Simplifiarr custom libraries whose name matches a tag (e.g. "YouTube", "Podcasts").
-        for (const [cname, folders] of Object.entries<any>(dp.CustomFolders || {})) {
-          const key = cname.toLowerCase().replace(/[^a-z]/g, '');
-          const tag = LIBRARY_TAGS.find(
-            (t) => t.id.replace(/_/g, '') === key || t.label.toLowerCase().replace(/[^a-z]/g, '') === key
-          );
-          if (tag) put(tag.id, folders?.LibraryPath);
+        for (const [key, folders] of Object.entries<any>(dp.CustomFolders || {})) {
+          // Keyed by library Id; older versions keyed by name.
+          const byName = LIBRARY_TAGS.find((t) => norm(t.label) === norm(key) || norm(t.id) === norm(key));
+          const tag = tagForCustom.get(key) || byName?.id;
+          if (tag) put(tag, folders?.LibraryPath);
         }
         return {
           name: String(dp.Name || dp.DriveRoot || 'Drive'),
@@ -5164,7 +5327,7 @@ async function startServer() {
           paths,
         };
       });
-      res.json({ ok: true, source: file, drives });
+      res.json({ ok: true, source: source.file, drives, custom_tags: customTags });
     } catch (err: any) {
       res.status(400).json({ error: `Could not read Simplifiarr settings: ${err?.message || err}` });
     }
