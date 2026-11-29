@@ -108,7 +108,7 @@ function Get-SafeRelTemplate {
 }
 
 $YtTemplate = Get-SafeRelTemplate $env:GRAB_YT_TEMPLATE "%(title).150s.%(ext)s"
-$MusicTemplate = Get-SafeRelTemplate $env:GRAB_MUSIC_TEMPLATE "{artist}/{album}/{title}.{ext}"
+$MusicTemplate = Get-SafeRelTemplate $env:GRAB_MUSIC_TEMPLATE "{album-artist}/{album}/{track-number} - {title}.{ext}"
 $GalleryTemplate = Get-SafeRelTemplate $env:GRAB_GALLERY_TEMPLATE "%(title).100s-%(id)s.%(ext)s"
 
 Write-GrabLog "Video max: ${VideoRes}p, Audio: $AudioFormat ($AudioBitrate), Container: $Container, Audio-Only: $AudioOnly, Subtitles: $EmbedSubs, SponsorBlock: $SponsorBlock, Playlist: $AllowPlaylist$(if ($RateLimit) { ", Limit: $RateLimit" })"
@@ -272,7 +272,12 @@ foreach ($MediaFile in $MediaFiles) {
         }
         New-Item -ItemType Directory -Force -Path $FinalDir | Out-Null
 
-        $DestMedia = Join-Path $FinalDir $MediaFile.Name
+        # Music: Simplifiarr names tracks "NN - Title" inside ArtistAlbum when the number is known.
+        $DestBase = $BaseName
+        if ($Layout -eq "album" -and $InfoObj -and $InfoObj.track_number) {
+            $DestBase = ConvertTo-SafeName ("{0:D2} - {1}" -f [int]$InfoObj.track_number, (Get-CleanTitle $InfoObj)) $BaseName
+        }
+        $DestMedia = Join-Path $FinalDir ($DestBase + $MediaFile.Extension)
         Move-Item -Force -LiteralPath $MediaFile.FullName -Destination $DestMedia -ErrorAction Stop
         Reset-InheritedAcl $DestMedia
         $Moved++
@@ -297,7 +302,7 @@ foreach ($MediaFile in $MediaFiles) {
             Write-GrabLog "FINAL_THUMB: $DestThumb"
         }
         if (Test-Path -LiteralPath $InfoPath) {
-            $DestInfo = Join-Path $FinalDir "$BaseName.info.json"
+            $DestInfo = Join-Path $FinalDir "$DestBase.info.json"
             Move-Item -Force -LiteralPath $InfoPath -Destination $DestInfo
             Reset-InheritedAcl $DestInfo
         }

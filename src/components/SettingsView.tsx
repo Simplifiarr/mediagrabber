@@ -288,53 +288,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         style={{ backgroundColor: 'var(--mg-card)', borderColor: 'var(--mg-border)' }}
       >
         <h2 className="font-display text-sm font-semibold border-b pb-2.5" style={{ borderColor: 'var(--mg-border)' }}>
-          Folder Structure, Paths &amp; Naming Templates
+          File Names &amp; Gallery Folder
         </h2>
-        <label className="flex flex-col gap-1.5 text-xs font-medium">
-          <span>Organization Template</span>
-          <select
-            value={settings.folder_structure}
-            onChange={(e) => updateField('folder_structure', e.target.value as 'default' | 'flat')}
-            className={inputClass}
-            style={inputStyle}
-          >
-            <option value="default">Default (YouTube: Uploader/Year, Spotify: Artist/Album)</option>
-            <option value="flat">Flat (all files in base root)</option>
-          </select>
-        </label>
+        <p className="text-xs" style={{ color: 'var(--mg-muted)' }}>
+          Where downloads go is set in <strong>Library folders</strong> at the top of this page: each tag (YouTube, Movies, Music...)
+          has a folder per drive, like Simplifiarr. The templates below only name the files.
+        </p>
 
-        <div className="grid grid-cols-1 gap-3.5">
-          <label className="flex flex-col gap-1.5 text-xs font-medium">
-            <span>YouTube Base Path</span>
-            <input
-              type="text"
-              value={settings.yt_base_path}
-              onChange={(e) => updateField('yt_base_path', e.target.value)}
-              className={`${inputClass} font-mono`}
-              style={inputStyle}
-            />
-          </label>
-          <label className="flex flex-col gap-1.5 text-xs font-medium">
-            <span>Music Base Path</span>
-            <input
-              type="text"
-              value={settings.music_base_path}
-              onChange={(e) => updateField('music_base_path', e.target.value)}
-              className={`${inputClass} font-mono`}
-              style={inputStyle}
-            />
-          </label>
-          <label className="flex flex-col gap-1.5 text-xs font-medium">
-            <span>Gallery Base Path</span>
-            <input
-              type="text"
-              value={settings.gallery_base_path}
-              onChange={(e) => updateField('gallery_base_path', e.target.value)}
-              className={`${inputClass} font-mono`}
-              style={inputStyle}
-            />
-          </label>
-        </div>
+        <label className="flex flex-col gap-1.5 text-xs font-medium">
+          <span>Gallery Folder (Instagram, TikTok, X)</span>
+          <input
+            type="text"
+            value={settings.gallery_base_path}
+            onChange={(e) => updateField('gallery_base_path', e.target.value)}
+            className={`${inputClass} font-mono`}
+            style={inputStyle}
+          />
+        </label>
 
         <div className="pt-2 border-t flex flex-col gap-3" style={{ borderColor: 'var(--mg-border)' }}>
           <div className="flex items-center justify-between gap-2">
@@ -348,7 +318,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               type="button"
               onClick={() => {
                 updateField('yt_naming_template', '%(title).150s.%(ext)s');
-                updateField('music_naming_template', '{artist}/{album}/{title}.{ext}');
+                updateField('music_naming_template', '{album-artist}/{album}/{track-number} - {title}.{ext}');
                 updateField('gallery_naming_template', '%(title).100s-%(id)s.%(ext)s');
               }}
               className="px-2.5 py-1 rounded border text-[11px] font-medium whitespace-nowrap shrink-0"
@@ -373,9 +343,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <span>Spotify Output Template (<code className="font-mono">spotdl --output</code>)</span>
               <input
                 type="text"
-                value={settings.music_naming_template ?? '{artist}/{album}/{title}.{ext}'}
+                value={settings.music_naming_template ?? '{album-artist}/{album}/{track-number} - {title}.{ext}'}
                 onChange={(e) => updateField('music_naming_template', e.target.value)}
-                placeholder="{artist}/{album}/{title}.{ext}"
+                placeholder="{album-artist}/{album}/{track-number} - {title}.{ext}"
                 className={`${inputClass} font-mono text-xs`}
                 style={inputStyle}
               />

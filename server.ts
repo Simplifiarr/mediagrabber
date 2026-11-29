@@ -769,7 +769,10 @@ function sanitizeSegment(input: string, fallback = 'Unknown'): string {
 }
 
 const DEFAULT_YT_NAMING_TEMPLATE = '%(title).150s.%(ext)s';
-const DEFAULT_MUSIC_NAMING_TEMPLATE = '{artist}/{album}/{title}.{ext}';
+// Simplifiarr's music layout: Artist/Album/NN - Title.ext
+const DEFAULT_MUSIC_NAMING_TEMPLATE = '{album-artist}/{album}/{track-number} - {title}.{ext}';
+// The original default; a saved copy of it is treated as "use the current default".
+const OLD_DEFAULT_MUSIC_NAMING_TEMPLATE = '{artist}/{album}/{title}.{ext}';
 const DEFAULT_GALLERY_NAMING_TEMPLATE = '%(title).100s-%(id)s.%(ext)s';
 
 function sanitizeRateLimit(raw: unknown): string {
@@ -1979,7 +1982,11 @@ async function startServer() {
       const settings = readJson<any>(SETTINGS_FILE, {});
       const rateLimit = sanitizeRateLimitQuiet(settings.download_rate_limit);
       const ytTemplate = sanitizeNamingTemplateQuiet(settings.yt_naming_template, DEFAULT_YT_NAMING_TEMPLATE, true);
-      const musicTemplate = sanitizeNamingTemplateQuiet(settings.music_naming_template, DEFAULT_MUSIC_NAMING_TEMPLATE, true);
+      const musicTemplate = sanitizeNamingTemplateQuiet(
+        settings.music_naming_template === OLD_DEFAULT_MUSIC_NAMING_TEMPLATE ? '' : settings.music_naming_template,
+        DEFAULT_MUSIC_NAMING_TEMPLATE,
+        true
+      );
       const galleryTemplate = sanitizeNamingTemplateQuiet(settings.gallery_naming_template, DEFAULT_GALLERY_NAMING_TEMPLATE, false);
       const folderStructure = settings.folder_structure === 'flat' ? 'flat' : 'default';
 
