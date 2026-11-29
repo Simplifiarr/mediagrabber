@@ -140,7 +140,6 @@ const QUEUE_FILE = path.join(STATE_DIR, 'queue.json');
 const USERS_FILE = path.join(STATE_DIR, 'users.json');
 const SCHEDULE_FILE = path.join(STATE_DIR, 'scheduled_jobs.json');
 const TOKENS_FILE = path.join(STATE_DIR, 'api_tokens.json');
-const NETWATCH_FILE = path.join(STATE_DIR, 'netwatch.json');
 const VAPID_FILE = path.join(STATE_DIR, 'vapid.json');
 const PUSH_SUBS_FILE = path.join(STATE_DIR, 'push_subscriptions.json');
 const YOUTUBE_FEEDS_FILE = path.join(STATE_DIR, 'youtube_feeds.json');
@@ -3173,20 +3172,32 @@ async function startServer() {
     const totalAttempts = totalCompleted + qFailed;
     const successRate = totalAttempts > 0 ? Math.round((totalCompleted / totalAttempts) * 100) : 100;
 
-    const libDefs = [
-      { name: 'YouTube', dir: isSafeLibraryBasePath(settings?.yt_base_path) || YT_DIR },
-      { name: 'Music', dir: isSafeLibraryBasePath(settings?.music_base_path) || MUSIC_DIR },
-      { name: 'Gallery', dir: isSafeLibraryBasePath(settings?.gallery_base_path) || GALLERY_DIR },
-    ];
+    // One row per library folder (each tag's default drive; tags sharing a folder are
+    // listed together) plus the gallery folder. Library folders are shared with other
+    // tools, so only files MediaGrabber downloaded are counted there.
+    const folderNames = new Map<string, string[]>();
+    for (const t of getLibraryTags(settings)) {
+      try {
+        const dest = resolveTagDestination(t.id, undefined, settings);
+        folderNames.set(dest.dir, [...(folderNames.get(dest.dir) || []), `${t.label} (${dest.drive})`]);
+      } catch {
+        // no folder for this tag
+      }
+    }
+    const libDefs = [...folderNames.entries()].map(([dir, names]) => ({ name: names.join(', '), dir, onlyMine: true }));
+    libDefs.push({ name: 'Gallery', dir: isSafeLibraryBasePath(settings?.gallery_base_path) || GALLERY_DIR, onlyMine: false });
+    const mineKeys = mediaGrabberFileKeys();
     let totalBytes = 0;
     let totalFiles = 0;
-    const libraries = libDefs.map(({ name, dir }) => {
+    const libraries = libDefs.map(({ name, dir, onlyMine }) => {
       let fileCount = 0;
       let bytes = 0;
       if (fs.existsSync(dir)) {
         for (const f of walkFiles(dir)) {
           const ext = path.extname(f).toLowerCase();
-          if (!MEDIA_EXTS.has(ext) && !['.jpg', '.jpeg', '.png', '.webp', '.gif'].includes(ext)) continue;
+          const isImage = ['.jpg', '.jpeg', '.png', '.webp', '.gif'].includes(ext);
+          if (!MEDIA_EXTS.has(ext) && !(isImage && !onlyMine)) continue;
+          if (onlyMine && !isMediaGrabberFile(f, mineKeys)) continue;
           try {
             const st = fs.statSync(f);
             if (st.isFile()) {
@@ -5605,76 +5616,6 @@ async function startServer() {
       report,
     });
   });
-
-  // ---- v2.0 Network Watchdog (NetWatch) ----
-  if (!fs.existsSync(NETWATCH_FILE)) {
-    writeJson(NETWATCH_FILE, {
-      timer_active: true,
-      timer_enabled: true,
-      last_run_ts: new Date().toISOString(),
-      consecutive_failures: 0,
-      iface: 'eth0',
-      gateway: '127.0.0.1',
-      recent_log: [
-        `[${new Date().toISOString()}] mg-netwatch initialized (OK — 0 failures)`,
-      ],
-    });
-  }
-
-  app.get('/api/server/netwatch', (_req, res) => {
-    const state = readJson<any>(NETWATCH_FILE, {});
-    const lastMs = state.last_run_ts ? new Date(state.last_run_ts).getTime() : Date.now();
-    const elapsed = Math.floor((Date.now() - lastMs) / 1000) % 60;
-    const nextRunSeconds = state.timer_active ? Math.max(1, 60 - elapsed) : 0;
-    res.json({
-      timer_active: Boolean(state.timer_active),
-      timer_enabled: Boolean(state.timer_enabled),
-      next_run_seconds: nextRunSeconds,
-      last_run_ts: state.last_run_ts || null,
-      consecutive_failures: Number(state.consecutive_failures || 0),
-      iface: state.iface || 'eth0',
-      gateway: state.gateway || '127.0.0.1',
-      recent_log: state.recent_log || [],
-    });
-  });
-
-  app.post('/api/server/netwatch/action', (req, res) => {
-    const action = String(req.body?.action || '').trim();
-    const state = readJson<any>(NETWATCH_FILE, { recent_log: [] });
-    const ts = new Date().toISOString();
-
-    if (action === 'run') {
-      state.last_run_ts = ts;
-      state.consecutive_failures = 0;
-      state.recent_log = [
-        ...(state.recent_log || []).slice(-9),
-        `[${ts}] Manual check passed — gateway reachable`,
-      ];
-      writeJson(NETWATCH_FILE, state);
-      return res.json({ ok: true, message: 'Network watchdog check passed.' });
-    }
-    if (action === 'enable') {
-      state.timer_active = true;
-      state.timer_enabled = true;
-      state.recent_log = [...(state.recent_log || []).slice(-9), `[${ts}] Timer enabled`];
-      writeJson(NETWATCH_FILE, state);
-      return res.json({ ok: true, message: 'Watchdog timer enabled.' });
-    }
-    if (action === 'disable') {
-      state.timer_active = false;
-      state.timer_enabled = false;
-      state.recent_log = [...(state.recent_log || []).slice(-9), `[${ts}] Timer disabled`];
-      writeJson(NETWATCH_FILE, state);
-      return res.json({ ok: true, message: 'Watchdog timer disabled.' });
-    }
-    if (action === 'restart_mediagrabber') {
-      state.recent_log = [...(state.recent_log || []).slice(-9), `[${ts}] Worker queue reloaded cleanly`];
-      writeJson(NETWATCH_FILE, state);
-      return res.json({ ok: true, message: 'MediaGrabber services reloaded.' });
-    }
-    return res.status(400).json({ ok: false, error: 'Unknown action' });
-  });
-
 
   // ---- Web Push Notifications ----
   app.get('/api/notifications/vapid-public-key', (_req, res) => {

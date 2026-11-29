@@ -31,7 +31,6 @@ import {
   LibraryDrive,
   LibraryTagInfo,
   MediaFileItem,
-  NetwatchStatus,
   RadioStation,
   StatsOverview,
   UserAccount,
@@ -143,7 +142,6 @@ export const UtilitiesView: React.FC<UtilitiesViewProps> = ({
   // Server Manager
   const [serverTools, setServerTools] = useState<{ id: string; name: string }[]>([]);
   const [serverOutput, setServerOutput] = useState('Select a server utility to inspect runtime diagnostics.');
-  const [netwatch, setNetwatch] = useState<NetwatchStatus | null>(null);
   const [versionInfo, setVersionInfo] = useState<VersionInfo | null>(null);
   const [checkingVersion, setCheckingVersion] = useState(false);
   const [installingUpdate, setInstallingUpdate] = useState(false);
@@ -281,15 +279,13 @@ export const UtilitiesView: React.FC<UtilitiesViewProps> = ({
 
   const loadServerTools = async () => {
     try {
-      const [toolsRes, nwRes, verRes, depRes] = await Promise.all([
+      const [toolsRes, verRes, depRes] = await Promise.all([
         fetch('/api/utilities'),
-        fetch('/api/server/netwatch'),
         fetch('/api/version/info'),
         fetch('/api/server/dependencies', { cache: 'no-store' }),
       ]);
       const toolsData = await toolsRes.json();
       setServerTools(Array.isArray(toolsData) ? toolsData : []);
-      if (nwRes.ok) setNetwatch(await nwRes.json());
       if (verRes.ok) setVersionInfo(await verRes.json());
       if (depRes.ok) setDepReport((await depRes.json()) as DependencyHealthReport);
     } catch {
@@ -307,12 +303,9 @@ export const UtilitiesView: React.FC<UtilitiesViewProps> = ({
         const info = (await res.json()) as VersionInfo;
         setVersionInfo(info);
         if (info.update_available) {
-          onNotify('success', `New release ${info.latest} available on GitHub.`);
+          onNotify('success', `Update available on your fork: ${info.latest_message || info.latest}.`);
         } else {
-          onNotify(
-            'info',
-            `Up to date on ${ch === 'stable' ? 'Full Releases' : 'Nightly Pre-Releases'} (${info.current}).`
-          );
+          onNotify('info', `Up to date with your fork (${info.current}).`);
         }
       }
     } finally {
@@ -325,7 +318,7 @@ export const UtilitiesView: React.FC<UtilitiesViewProps> = ({
     const selectedChannel = versionInfo?.selected_channel || 'stable';
     onConfirm(
       'Install MediaGrabber Update',
-      `Download ${target} (${selectedChannel} channel), rebuild the server, and restart MediaGrabber?`,
+      `Pull ${target} from your fork, rebuild, and restart MediaGrabber? Downloads in progress will stop.`,
       async () => {
         setInstallingUpdate(true);
         try {
@@ -349,27 +342,6 @@ export const UtilitiesView: React.FC<UtilitiesViewProps> = ({
     );
   };
 
-  const handleNetwatchAction = async (
-    action: 'run' | 'enable' | 'disable' | 'restart_mediagrabber'
-  ) => {
-    try {
-      const res = await fetch('/api/server/netwatch/action', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action }),
-      });
-      const data = await res.json();
-      if (data.ok) {
-        onNotify('success', data.message || 'Action completed');
-        const nwRes = await fetch('/api/server/netwatch');
-        if (nwRes.ok) setNetwatch(await nwRes.json());
-      } else {
-        onNotify('error', data.error || 'Action failed');
-      }
-    } catch {
-      onNotify('error', 'Failed to run watchdog action');
-    }
-  };
 
   useEffect(() => {
     fetch('/api/settings')
@@ -779,7 +751,7 @@ export const UtilitiesView: React.FC<UtilitiesViewProps> = ({
                 containing media URLs (one per line; lines starting with <code className="font-mono">#</code> are ignored).
               </p>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2">
               <input
                 ref={batchFileInputRef}
                 type="file"
@@ -865,7 +837,7 @@ export const UtilitiesView: React.FC<UtilitiesViewProps> = ({
                   </label>
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     onClick={() => {
@@ -1565,10 +1537,10 @@ export const UtilitiesView: React.FC<UtilitiesViewProps> = ({
                 <span>Download &amp; Library Stats</span>
               </h2>
               <p className="text-xs mt-1" style={{ color: 'var(--mg-muted)' }}>
-                Aggregated queue throughput, completion rate, source breakdown, and storage consumption.
+                Downloads, success rate, sources, and space used by what MediaGrabber downloaded into your library folders.
               </p>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2">
               {isAdmin && (
                 <button
                   type="button"
@@ -1625,7 +1597,7 @@ export const UtilitiesView: React.FC<UtilitiesViewProps> = ({
                   </div>
                 </div>
                 <div className="p-3.5 rounded-lg border" style={{ backgroundColor: 'var(--mg-bg)', borderColor: 'var(--mg-border)' }}>
-                  <div className="text-xs" style={{ color: 'var(--mg-muted)' }}>Library Usage</div>
+                  <div className="text-xs" style={{ color: 'var(--mg-muted)' }}>MediaGrabber downloads</div>
                   <div className="font-mono tabular-nums text-xl font-semibold mt-1">
                     {(stats.storage_summary.total_bytes / (1024 ** 3)).toFixed(2)} GB
                   </div>
@@ -1662,7 +1634,10 @@ export const UtilitiesView: React.FC<UtilitiesViewProps> = ({
                 </div>
 
                 <div className="p-4 rounded-lg border flex flex-col gap-3" style={{ backgroundColor: 'var(--mg-bg)', borderColor: 'var(--mg-border)' }}>
-                  <h3 className="text-xs font-semibold">Media Folders</h3>
+                  <h3 className="text-xs font-semibold">Library folders (default drive per tag)</h3>
+                  <p className="text-[11px] -mt-1.5" style={{ color: 'var(--mg-muted)' }}>
+                    Counts only files MediaGrabber downloaded, not everything in shared folders.
+                  </p>
                   <div className="flex flex-col gap-2.5">
                     {stats.storage_summary.libraries.map((lib) => {
                       const mb = lib.size_bytes / (1024 ** 2);
@@ -1699,90 +1674,6 @@ export const UtilitiesView: React.FC<UtilitiesViewProps> = ({
 
       {activeTab === 'server' && isAdmin && (
         <div className="flex flex-col gap-5">
-          <section
-            className="p-5 rounded-xl border flex flex-col gap-4"
-            style={{ backgroundColor: 'var(--mg-card)', borderColor: 'var(--mg-border)' }}
-          >
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="font-display text-sm font-semibold flex items-center gap-2">
-                  <Activity className="w-4 h-4" />
-                  <span>Network Watchdog</span>
-                </h2>
-                <p className="text-xs mt-1" style={{ color: 'var(--mg-muted)' }}>
-                  Monitors gateway connectivity and interface status for unattended grabs.
-                </p>
-              </div>
-              <span
-                className="text-xs font-medium"
-                style={{ color: netwatch?.timer_active ? '#16a34a' : '#d97706' }}
-              >
-                {netwatch?.timer_active ? 'Active' : 'Paused'}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="p-3 rounded-lg border" style={{ backgroundColor: 'var(--mg-bg)', borderColor: 'var(--mg-border)' }}>
-                <div className="text-xs" style={{ color: 'var(--mg-muted)' }}>Next Check</div>
-                <div className="font-mono tabular-nums text-base font-semibold mt-1">
-                  {netwatch?.timer_active ? `${netwatch.next_run_seconds}s` : 'Paused'}
-                </div>
-              </div>
-              <div className="p-3 rounded-lg border" style={{ backgroundColor: 'var(--mg-bg)', borderColor: 'var(--mg-border)' }}>
-                <div className="text-xs" style={{ color: 'var(--mg-muted)' }}>Failures</div>
-                <div className="font-mono tabular-nums text-base font-semibold mt-1">
-                  {netwatch?.consecutive_failures ?? 0}
-                </div>
-              </div>
-              <div className="p-3 rounded-lg border" style={{ backgroundColor: 'var(--mg-bg)', borderColor: 'var(--mg-border)' }}>
-                <div className="text-xs" style={{ color: 'var(--mg-muted)' }}>Interface</div>
-                <div className="font-mono text-sm font-medium mt-1 truncate">
-                  {netwatch?.iface || 'eth0'}
-                </div>
-              </div>
-              <div className="p-3 rounded-lg border" style={{ backgroundColor: 'var(--mg-bg)', borderColor: 'var(--mg-border)' }}>
-                <div className="text-xs" style={{ color: 'var(--mg-muted)' }}>Gateway</div>
-                <div className="font-mono tabular-nums text-sm font-medium mt-1 truncate">
-                  {netwatch?.gateway || '127.0.0.1'}
-                </div>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => handleNetwatchAction('run')}
-                className="px-3.5 py-2 rounded-lg text-xs font-semibold text-white whitespace-nowrap shrink-0"
-                style={{ backgroundColor: 'var(--mg-accent)' }}
-              >
-                Run Check Now
-              </button>
-              <button
-                type="button"
-                onClick={() => handleNetwatchAction(netwatch?.timer_enabled ? 'disable' : 'enable')}
-                className="px-3.5 py-2 rounded-lg border text-xs font-medium whitespace-nowrap shrink-0"
-                style={{ borderColor: 'var(--mg-border)', color: 'var(--mg-text)' }}
-              >
-                {netwatch?.timer_enabled ? 'Disable Timer' : 'Enable Timer'}
-              </button>
-              <button
-                type="button"
-                onClick={() => handleNetwatchAction('restart_mediagrabber')}
-                className="px-3.5 py-2 rounded-lg border text-xs font-medium text-amber-500 border-amber-500/40 whitespace-nowrap shrink-0"
-              >
-                Reload Services
-              </button>
-            </div>
-
-            {netwatch && netwatch.recent_log.length > 0 && (
-              <pre
-                className="p-3 rounded-lg border text-xs font-mono overflow-x-auto max-h-36 whitespace-pre-wrap"
-                style={{ backgroundColor: 'var(--mg-bg)', borderColor: 'var(--mg-border)', color: 'var(--mg-muted)' }}
-              >
-                {netwatch.recent_log.join('\n')}
-              </pre>
-            )}
-          </section>
 
           <section
             className="p-5 rounded-xl border flex flex-col gap-4"
@@ -1817,10 +1708,10 @@ export const UtilitiesView: React.FC<UtilitiesViewProps> = ({
                   ) is never used for updates.
                 </p>
               </div>
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <div className="flex flex-wrap items-center gap-2">
                 <a
                   href="/api/server/export-bundle?format=zip"
-                  download="mediagrabber-v2.1.zip"
+                  download="mediagrabber-fork.zip"
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border text-xs font-medium whitespace-nowrap shrink-0"
                   style={{
                     backgroundColor: 'var(--mg-bg)',
@@ -1830,19 +1721,6 @@ export const UtilitiesView: React.FC<UtilitiesViewProps> = ({
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>Download Bundle (.zip)</span>
-                </a>
-                <a
-                  href="/api/server/export-jellyfin-plugin"
-                  download="MediaGrabber-Jellyfin-Edition.zip"
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border text-xs font-medium whitespace-nowrap shrink-0"
-                  style={{
-                    backgroundColor: 'var(--mg-bg)',
-                    borderColor: 'var(--mg-border)',
-                    color: 'var(--mg-text)',
-                  }}
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>Jellyfin Plugin (.zip)</span>
                 </a>
                 {versionInfo?.update_available && (
                   <button
@@ -1904,7 +1782,7 @@ export const UtilitiesView: React.FC<UtilitiesViewProps> = ({
                   Inspect installed extractor binaries &amp; wrappers across Windows/Linux and run 1-click extractor updates.
                 </p>
               </div>
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   disabled={loadingDeps}
