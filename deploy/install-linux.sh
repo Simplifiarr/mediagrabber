@@ -9,7 +9,7 @@ set -euo pipefail
 APP_DIR="${APP_DIR:-/opt/mediagrabber}"
 DATA_DIR="${MEDIAGRABBER_DATA_DIR:-/var/lib/mediagrabber}"
 PORT="${PORT:-3000}"
-REPO_URL="${REPO_URL:-https://github.com/ai-mayhemyt/mediagrabber.git}"
+REPO_URL="${REPO_URL:-https://github.com/Simplifiarr/mediagrabber.git}"
 DEFAULT_BRANCH="${DEFAULT_BRANCH:-mediagrabber}"
 NIGHTLY_BRANCH="${NIGHTLY_BRANCH:-mediagrabber-nightly}"
 RELEASE_CHANNEL="${RELEASE_CHANNEL:-}"

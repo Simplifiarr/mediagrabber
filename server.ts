@@ -77,7 +77,15 @@ function detectPlatformSuffix(): string {
 }
 
 const PLATFORM_SUFFIX = detectPlatformSuffix();
-const CURRENT_APP_VERSION = `${BASE_APP_VERSION}-${PLATFORM_SUFFIX}`;
+// ---- Fork identity ----
+// This is the Simplifiarr fork of MediaGrabber (original: ai-mayhemyt/mediagrabber).
+// Updates come only from the fork's branch, never from the original project's
+// releases or tags. Override with MEDIAGRABBER_UPDATE_REPO / MEDIAGRABBER_UPDATE_BRANCH.
+const APP_EDITION = 'Simplifiarr fork';
+const UPSTREAM_REPO = 'ai-mayhemyt/mediagrabber';
+const UPDATE_REPO = (process.env.MEDIAGRABBER_UPDATE_REPO || 'Simplifiarr/mediagrabber').trim();
+const UPDATE_BRANCH = (process.env.MEDIAGRABBER_UPDATE_BRANCH || 'mediagrabber').trim();
+const CURRENT_APP_VERSION = `${BASE_APP_VERSION}-fork-${PLATFORM_SUFFIX}`;
 const DEFAULT_UPDATE_CHANNEL: 'stable' | 'nightly' =
   process.env.MEDIAGRABBER_UPDATE_CHANNEL === 'nightly'
     ? 'nightly'
@@ -4356,80 +4364,6 @@ async function startServer() {
     stable: { data: null, ts: 0 },
   };
 
-  const stripOsSuffix = (raw: string): string =>
-    raw.trim().replace(/-(?:linux|windows11|windows10|windows|macos|darwin)$/i, '');
-
-  const parseVer = (raw: string): [number, number, number, number, number, number] => {
-    const clean = stripOsSuffix(raw).replace(/^[vV]/, '');
-    const m = clean.match(/^(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:[-.]?(.*))?$/);
-    if (!m) return [0, 0, 0, 0, 0, 0];
-    const maj = parseInt(m[1] || '0', 10);
-    const min = parseInt(m[2] || '0', 10);
-    const pat = parseInt(m[3] || '0', 10);
-    const suffix = (m[4] || '').toLowerCase();
-    const fixNumMatch = suffix.match(/fix(\d*)/);
-    const fixRank = fixNumMatch ? (fixNumMatch[1] ? parseInt(fixNumMatch[1], 10) : 1) : 0;
-    const baseSuffix = suffix.replace(/-?fix\d*/g, '');
-    if (!baseSuffix || baseSuffix === 'final') return [maj, min, pat, 5, 0, fixRank];
-    if (baseSuffix.startsWith('rc')) {
-      const n = parseInt(baseSuffix.replace(/[^0-9]/g, '') || '0', 10);
-      return [maj, min, pat, 4, n, fixRank];
-    }
-    if (
-      baseSuffix.startsWith('pre') ||
-      baseSuffix.includes('nightly') ||
-      baseSuffix.startsWith('beta') ||
-      baseSuffix.startsWith('alpha') ||
-      baseSuffix.startsWith('dev')
-    ) {
-      const nums = baseSuffix.match(/\d+/g);
-      const n = nums ? parseInt(nums.join(''), 10) : 0;
-      return [maj, min, pat, 3, n, fixRank];
-    }
-    if (baseSuffix.startsWith('v')) {
-      const n = parseInt(baseSuffix.replace(/[^0-9]/g, '') || '0', 10);
-      return [maj, min, pat, 1, n, fixRank];
-    }
-    const n = parseInt(baseSuffix.replace(/[^0-9]/g, '') || '0', 10);
-    return [maj, min, pat, 2, n, fixRank];
-  };
-
-  const cmpVer = (a: string, b: string): number => {
-    const pa = parseVer(a);
-    const pb = parseVer(b);
-    for (let i = 0; i < pa.length; i++) {
-      if (pa[i] !== pb[i]) return pa[i] - pb[i];
-    }
-    return 0;
-  };
-
-  const isNightlyReleaseTag = (tag: string, rel?: any): boolean =>
-    Boolean(rel?.prerelease || /pre|nightly|rc|alpha|beta|dev/i.test(stripOsSuffix(tag)));
-
-  function pickPlatformReleaseAssets(assets: any[]): { zipUrl: string | null; binaryUrl: string | null } {
-    const list = Array.isArray(assets) ? assets : [];
-    const byName = (pred: (lower: string) => boolean) =>
-      list.find((a: any) => pred(String(a?.name || '').toLowerCase()) && a?.browser_download_url);
-
-    const binaryAsset = IS_WINDOWS
-      ? byName((n) => n.endsWith('.exe') && (n.includes('win') || n.includes('mediagrabber')))
-      : byName((n) => n.includes('linux') && !n.endsWith('.zip') && !n.endsWith('.tar.gz'));
-
-    const osZipAsset = IS_WINDOWS
-      ? byName((n) => n.endsWith('.zip') && n.includes('windows'))
-      : byName((n) => n.endsWith('.zip') && n.includes('linux'));
-    const fallbackZipAsset = byName((n) => n.endsWith('.zip'));
-
-    return {
-      zipUrl: osZipAsset?.browser_download_url
-        ? String(osZipAsset.browser_download_url)
-        : fallbackZipAsset?.browser_download_url
-        ? String(fallbackZipAsset.browser_download_url)
-        : null,
-      binaryUrl: binaryAsset?.browser_download_url ? String(binaryAsset.browser_download_url) : null,
-    };
-  }
-
   async function resolveVersionInfo(
     selectedChannel: 'nightly' | 'stable',
     force = false
@@ -4441,135 +4375,91 @@ async function startServer() {
     }
 
     const current = CURRENT_APP_VERSION;
-    let latest = selectedChannel === 'stable' ? '' : current;
-    const candidateTags: string[] = [];
-    const allTags: string[] = [];
-    let releaseZipUrl: string | null = null;
-    let binaryAssetUrl: string | null = null;
-    let isPrerelease = isNightlyReleaseTag(current);
+    let localSha = '';
+    let remoteSha = '';
+    let remoteMessage = '';
+    let remoteDate = '';
     let error: string | null = null;
 
     try {
-      const ghRes = await fetch(
-        'https://api.github.com/repos/ai-mayhemyt/mediagrabber/releases?per_page=30',
-        {
-          headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'MediaGrabber' },
-          signal: AbortSignal.timeout(5000),
-        }
-      );
-      if (ghRes.ok) {
-        const releases = (await ghRes.json()) as any[];
-        if (Array.isArray(releases)) {
-          const published = releases.filter((r) => !r?.draft && r?.tag_name);
-          for (const rel of published) {
-            const tag = String(rel.tag_name).trim();
-            if (tag && !allTags.some((x) => x.toLowerCase() === tag.toLowerCase())) {
-              allTags.push(tag);
-            }
-          }
-          const matching = published.filter((rel) =>
-            selectedChannel === 'nightly'
-              ? true
-              : !isNightlyReleaseTag(String(rel.tag_name).trim(), rel)
-          );
-          const sortedRels = [...matching].sort((a, b) => {
-            const cmp = cmpVer(String(b?.tag_name || ''), String(a?.tag_name || ''));
-            if (cmp !== 0) return cmp;
-            return (
-              new Date(String(b?.published_at || 0)).getTime() -
-              new Date(String(a?.published_at || 0)).getTime()
-            );
-          });
-          const top = sortedRels[0];
-          if (top?.tag_name) {
-            const topTag = String(top.tag_name).trim();
-            latest = topTag;
-            isPrerelease = isNightlyReleaseTag(topTag, top);
-            if (cmpVer(topTag, current) > 0) {
-              const picked = pickPlatformReleaseAssets(top.assets || []);
-              releaseZipUrl = picked.zipUrl;
-              binaryAssetUrl = picked.binaryUrl;
-            }
-          }
-        }
-      }
+      const { stdout } = await execFileAsync('git', ['rev-parse', 'HEAD'], { cwd: APP_ROOT, timeout: 5000 });
+      localSha = stdout.trim();
     } catch {
-      // fallback to git ls-remote below
+      // not a git checkout (npm/binary install)
     }
 
     try {
-      const { stdout } = await execFileAsync(
-        'git',
-        ['ls-remote', '--tags', '--refs', 'https://github.com/ai-mayhemyt/mediagrabber.git'],
-        { timeout: 6000 }
+      const ghRes = await fetch(
+        `https://api.github.com/repos/${UPDATE_REPO}/commits/${encodeURIComponent(UPDATE_BRANCH)}`,
+        {
+          headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'MediaGrabber' },
+          signal: AbortSignal.timeout(6000),
+        }
       );
-      const gitTags = stdout
-        .split('\n')
-        .map((line) => line.split('refs/tags/')[1]?.trim())
-        .filter(Boolean) as string[];
-      for (const t of gitTags) {
-        if (!allTags.some((x) => x.toLowerCase() === t.toLowerCase())) allTags.push(t);
-        const matches =
-          selectedChannel === 'nightly' ? true : !isNightlyReleaseTag(t);
-        if (matches && !candidateTags.some((x) => x.toLowerCase() === t.toLowerCase())) {
-          candidateTags.push(t);
-        }
+      if (ghRes.ok) {
+        const c: any = await ghRes.json();
+        remoteSha = String(c?.sha || '');
+        remoteMessage = String(c?.commit?.message || '').split(/\r?\n/)[0];
+        remoteDate = String(c?.commit?.committer?.date || c?.commit?.author?.date || '');
       }
-      if (candidateTags.length > 0) {
-        candidateTags.sort((a, b) => cmpVer(b, a));
-        const newestTag = candidateTags[0];
-        if (!latest || cmpVer(newestTag, latest) > 0) {
-          latest = newestTag;
-          isPrerelease = isNightlyReleaseTag(newestTag);
-        }
-      }
-    } catch (err: any) {
-      if (allTags.length === 0) {
-        error = err?.message || 'Unable to reach GitHub tags';
+    } catch {
+      // fall back to git ls-remote below
+    }
+    if (!remoteSha) {
+      try {
+        const { stdout } = await execFileAsync(
+          'git',
+          ['ls-remote', `https://github.com/${UPDATE_REPO}.git`, `refs/heads/${UPDATE_BRANCH}`],
+          { timeout: 8000 }
+        );
+        remoteSha = stdout.split(/\s+/)[0] || '';
+      } catch (err: any) {
+        error = `Could not reach ${UPDATE_REPO}: ${err?.message || err}`;
       }
     }
 
-    allTags.sort((a, b) => cmpVer(b, a));
-    if (!latest) {
-      latest = selectedChannel === 'stable' ? 'None published' : current;
+    // Newer = the fork's branch has a commit we are not running. If we already
+    // contain it (e.g. a local commit on top), there is nothing to update.
+    let updateAvailable = false;
+    if (localSha && remoteSha && localSha !== remoteSha) {
+      updateAvailable = true;
+      try {
+        await execFileAsync('git', ['merge-base', '--is-ancestor', remoteSha, 'HEAD'], { cwd: APP_ROOT, timeout: 5000 });
+        updateAvailable = false;
+      } catch {
+        // not an ancestor, or not fetched yet: it is newer
+      }
     }
-    const updateAvailable =
-      latest !== 'None published' && cmpVer(latest, current) > 0;
-    const targetBranch =
-      selectedChannel === 'stable' ? 'mediagrabber' : 'mediagrabber-nightly';
-    const branchUrl = `https://github.com/ai-mayhemyt/mediagrabber/tree/${targetBranch}`;
 
+    const short = (sha: string) => (sha ? sha.slice(0, 7) : '');
+    const latest = remoteSha ? `${UPDATE_BRANCH}@${short(remoteSha)}` : 'Unknown';
     const data = {
-      current,
+      current: localSha ? `${current} (${short(localSha)})` : current,
       base_version: BASE_APP_VERSION,
+      edition: APP_EDITION,
+      update_repo: UPDATE_REPO,
+      upstream_repo: UPSTREAM_REPO,
       platform: PLATFORM_SUFFIX,
       os_release: os.release(),
       os_arch: os.arch(),
       is_binary: IS_PACKAGED_BINARY,
       latest,
-      channel: isNightlyReleaseTag(current) ? 'nightly' : 'stable',
+      latest_message: remoteMessage,
+      latest_date: remoteDate,
+      local_commit: localSha,
+      remote_commit: remoteSha,
+      channel: 'stable',
       selected_channel: selectedChannel,
-      branch: targetBranch,
-      branch_url: branchUrl,
-      is_prerelease: isPrerelease,
+      branch: UPDATE_BRANCH,
+      branch_url: `https://github.com/${UPDATE_REPO}/commits/${UPDATE_BRANCH}`,
+      is_prerelease: false,
       update_available: updateAvailable,
-      release_zip_url: releaseZipUrl,
-      binary_asset_url: binaryAssetUrl,
+      release_zip_url: null,
+      binary_asset_url: null,
       checked_at: new Date().toISOString(),
-      tags: (candidateTags.length > 0 ? candidateTags : allTags).slice(0, 8),
+      tags: [] as string[],
       error,
     };
-
-    if (updateAvailable && cached.data?.latest !== latest) {
-      void sendPushNotification({
-        title: isPrerelease
-          ? 'MediaGrabber Nightly Update Available'
-          : 'MediaGrabber Update Available',
-        body: `Release ${latest} is available (currently on ${current}).`,
-        tag: `version-${latest}`,
-        url: '/',
-      });
-    }
 
     versionCacheByChannel[selectedChannel] = { data, ts: now };
     return data;
@@ -4623,176 +4513,39 @@ async function startServer() {
       const cwd = APP_ROOT;
       const current = CURRENT_APP_VERSION;
 
-      let zipUrl = '';
-      let binaryUrl = '';
-      let targetTag = selectedChannel === 'stable' ? 'latest stable' : 'mediagrabber-nightly';
-      try {
-        const ghRes = await fetch(
-          'https://api.github.com/repos/ai-mayhemyt/mediagrabber/releases?per_page=30',
-          {
-            headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'MediaGrabber' },
-            signal: AbortSignal.timeout(6000),
-          }
-        );
-        if (ghRes.ok) {
-          const releases = (await ghRes.json()) as any[];
-          if (Array.isArray(releases) && releases.length > 0) {
-            const published = releases.filter((r) => !r?.draft && r?.tag_name);
-            const matching = published.filter((r) =>
-              selectedChannel === 'nightly'
-                ? true
-                : !isNightlyReleaseTag(String(r.tag_name).trim(), r)
-            );
-            const sorted = [...matching].sort((a, b) =>
-              cmpVer(String(b?.tag_name || ''), String(a?.tag_name || ''))
-            );
-            const top = sorted[0];
-            const topTag = String(top?.tag_name || '').trim();
-            if (topTag && cmpVer(topTag, current) > 0) {
-              targetTag = topTag;
-              const picked = pickPlatformReleaseAssets(top?.assets || []);
-              zipUrl = picked.zipUrl || '';
-              binaryUrl = picked.binaryUrl || '';
-            }
-          }
-        }
-      } catch {
-        // fallback to git pull
-      }
-
-      // Self-update standalone executable (.exe on Windows or standalone binary on Linux)
+      void selectedChannel;
+      void current;
       if (IS_PACKAGED_BINARY) {
-        if (!binaryUrl) {
-          throw new Error(
-            `No standalone ${IS_WINDOWS ? '.exe' : 'Linux binary'} release asset found for ${targetTag}.`
-          );
-        }
-        const dlRes = await fetch(binaryUrl, {
-          headers: { 'User-Agent': 'MediaGrabber' },
-          signal: AbortSignal.timeout(120000),
+        return res.status(400).json({
+          ok: false,
+          error: 'This install is a standalone binary. Update the fork from a git checkout instead.',
         });
-        if (!dlRes.ok) {
-          throw new Error(`Failed to download binary update (${dlRes.status})`);
-        }
-        const dlBuf = Buffer.from(await dlRes.arrayBuffer());
-        if (dlBuf.length < 1024 * 1024) {
-          throw new Error('Downloaded executable asset appears incomplete.');
-        }
-
-        const execPath = process.execPath;
-        const stagedPath = `${execPath}.new`;
-        const backupPath = `${execPath}.old`;
-        fs.writeFileSync(stagedPath, dlBuf);
-        if (!IS_WINDOWS) {
-          fs.chmodSync(stagedPath, 0o755);
-        }
-        try {
-          if (fs.existsSync(backupPath)) fs.unlinkSync(backupPath);
-        } catch {}
-        if (fs.existsSync(execPath)) {
-          fs.renameSync(execPath, backupPath);
-        }
-        fs.renameSync(stagedPath, execPath);
-
-        res.json({
-          ok: true,
-          message: `Updated standalone binary to ${targetTag} (${selectedChannel} channel). Restarting MediaGrabber...`,
-        });
-        setTimeout(() => {
-          try {
-            const child = spawn(execPath, process.argv.slice(1), {
-              detached: true,
-              stdio: 'ignore',
-              cwd: APP_ROOT,
-            });
-            child.unref();
-          } catch {}
-          process.exit(0);
-        }, 750);
-        return;
       }
-
-      if (zipUrl) {
-        const tmpZip = path.join(os.tmpdir(), 'mediagrabber-auto-update.zip');
-        const dlRes = await fetch(zipUrl, {
-          headers: { 'User-Agent': 'MediaGrabber' },
-          signal: AbortSignal.timeout(60000),
+      const info = await resolveVersionInfo('stable', true);
+      if (!info.update_available) {
+        return res.status(400).json({
+          ok: false,
+          error: `Already up to date with ${UPDATE_REPO} (${UPDATE_BRANCH}).`,
         });
-        if (!dlRes.ok) {
-          throw new Error(`Failed to download update archive (${dlRes.status})`);
-        }
-        const dlBuf = Buffer.from(await dlRes.arrayBuffer());
-        fs.writeFileSync(tmpZip, dlBuf);
-        if (IS_WINDOWS) {
-          const psBin = resolveExecutable('pwsh') || resolveExecutable('powershell') || 'powershell.exe';
-          await execFileAsync(
-            psBin,
-            ['-NoProfile', '-Command', `Expand-Archive -LiteralPath '${tmpZip.replace(/'/g, "''")}' -DestinationPath '${cwd.replace(/'/g, "''")}' -Force`],
-            { timeout: 60000 }
-          );
-        } else {
-          await execFileAsync(
-            'python3',
-            ['-c', 'import sys,zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])', tmpZip, cwd],
-            { timeout: 30000 }
-          );
-        }
-        try { fs.unlinkSync(tmpZip); } catch {}
-      } else {
-        await execFileAsync('git', ['fetch', '--all', '--tags'], { cwd, timeout: 20000 });
-        if (selectedChannel === 'stable') {
-          const info = await resolveVersionInfo('stable', true);
-          if (info.update_available && info.latest && info.latest !== 'None published') {
-            targetTag = info.latest;
-            await execFileAsync('git', ['checkout', targetTag], { cwd, timeout: 20000 });
-          } else {
-            return res.status(400).json({
-              ok: false,
-              error: `No newer full release is available above ${current} on mediagrabber.`,
-            });
-          }
-        } else {
-          // Ensure Nightly updates always track and remember `mediagrabber-nightly`
-          let currentBranch = '';
-          try {
-            const { stdout: bOut } = await execFileAsync(
-              'git',
-              ['rev-parse', '--abbrev-ref', 'HEAD'],
-              { cwd, timeout: 5000 }
-            );
-            const trimmed = bOut.trim();
-            if (trimmed && trimmed !== 'HEAD') currentBranch = trimmed;
-          } catch {}
-
-          if (currentBranch !== 'mediagrabber-nightly') {
-            try {
-              await execFileAsync('git', ['checkout', 'mediagrabber-nightly'], { cwd, timeout: 15000 });
-            } catch {
-              try {
-                await execFileAsync(
-                  'git',
-                  ['checkout', '-B', 'mediagrabber-nightly', 'origin/mediagrabber-nightly'],
-                  { cwd, timeout: 15000 }
-                );
-              } catch {}
-            }
-          }
-
-          const candidates = ['mediagrabber-nightly', 'mediagrabber'];
-          let pulled = false;
-          for (const br of candidates) {
-            try {
-              await execFileAsync('git', ['pull', '--ff-only', 'origin', br], { cwd, timeout: 20000 });
-              targetTag = br;
-              pulled = true;
-              break;
-            } catch {}
-          }
-          if (!pulled) {
-            throw new Error('Could not pull latest commits from origin/mediagrabber-nightly or origin/mediagrabber.');
-          }
-        }
       }
+      const { stdout: branchOut } = await execFileAsync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd, timeout: 5000 });
+      if (branchOut.trim() !== UPDATE_BRANCH) {
+        throw new Error(`The checkout is on "${branchOut.trim()}", not "${UPDATE_BRANCH}". Switch branches first.`);
+      }
+      const { stdout: statusOut } = await execFileAsync('git', ['status', '--porcelain', '--untracked-files=no'], { cwd, timeout: 10000 });
+      const changed = statusOut
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter((l) => l && !/dist-server\/server\.cjs$|dev-dist\//.test(l));
+      if (changed.length > 0) {
+        throw new Error(`Local code changes would be overwritten. Commit or stash them first: ${changed.join(', ')}`);
+      }
+      // Build output is rewritten by every build; put it back so the merge can't conflict.
+      await execFileAsync('git', ['checkout', '--', 'dist-server/server.cjs'], { cwd, timeout: 10000 }).catch(() => {});
+      // Fetch by URL so a remote named "origin" pointing elsewhere can never be used.
+      await execFileAsync('git', ['fetch', `https://github.com/${UPDATE_REPO}.git`, UPDATE_BRANCH], { cwd, timeout: 60000 });
+      await execFileAsync('git', ['merge', '--ff-only', 'FETCH_HEAD'], { cwd, timeout: 30000 });
+      const targetTag = info.latest;
 
       const npmBin = IS_WINDOWS ? 'npm.cmd' : 'npm';
       await execFileAsync(
@@ -4805,7 +4558,7 @@ async function startServer() {
 
       res.json({
         ok: true,
-        message: `Updated to ${targetTag} (${selectedChannel} channel). Restarting MediaGrabber service...`,
+        message: `Updated to ${targetTag} from ${UPDATE_REPO}. Restarting MediaGrabber service...`,
       });
       setTimeout(() => process.exit(0), 750);
     } catch (err: any) {
@@ -4819,6 +4572,8 @@ async function startServer() {
     res.json({
       status: 'ok',
       version: CURRENT_APP_VERSION,
+      edition: APP_EDITION,
+      update_repo: UPDATE_REPO,
       is_binary: IS_PACKAGED_BINARY,
       max_concurrent_downloads: getMaxConcurrentDownloads(),
       uptime_seconds: Math.round(process.uptime()),

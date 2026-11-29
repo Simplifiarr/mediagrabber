@@ -217,7 +217,7 @@ if ($ScriptRoot -and (Test-Path (Join-Path $ScriptRoot "package.json"))) {
         }
         $CloneBranch = if ($Channel -eq "nightly") { "mediagrabber-nightly" } else { "mediagrabber" }
         Write-Host "==> Cloning MediaGrabber (branch $CloneBranch) into $InstallDir..."
-        git clone -b $CloneBranch https://github.com/ai-mayhemyt/mediagrabber.git $InstallDir
+        git clone -b $CloneBranch https://github.com/Simplifiarr/mediagrabber.git $InstallDir
     }
 }
 

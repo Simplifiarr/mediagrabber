@@ -4,6 +4,20 @@
 
 # MediaGrabber
 
+## This is the Simplifiarr fork
+
+This repository (`Simplifiarr/mediagrabber`) is a fork of [ai-mayhemyt/mediagrabber](https://github.com/ai-mayhemyt/mediagrabber), simplified for a home Jellyfin setup. The app shows its version as `v2.1-fork-<platform>`, and **updates come only from this fork's `mediagrabber` branch**, never from the original project's releases, tags, npm package or Snap.
+
+What the fork changes:
+- **Home page with feeds:** follow YouTube channels and Spotify playlists or artists, see new items, and turn on Auto-grab per feed. A "Grab a link" box sits on top.
+- **Jellyfin-ready files:** videos are saved as `Channel\Season <Year>\` with `.nfo` files, thumbnails and channel art (use a *Shows* library). Music is saved as `Artist\Album\` with tags and cover art embedded (use a *Music* library). `deploy/jellyfin-backfill.ps1` converts older downloads.
+- **Download fixes:** every playlist item is moved to the library, a file left in temp counts as failed instead of done, YouTube requests are paced, moved files take the library folder's permissions (Windows), and Spotify file names no longer end in `.{ext}.mp3`.
+
+Updating a git checkout of the fork: use *Utilities > Version Manager > Install*, or `git pull` on the `mediagrabber` branch and rebuild (`npm run build && npm run build:server`). Spotify artist feeds need a free Client ID/Secret from developer.spotify.com (entered on the Home page); playlists need nothing.
+
+> The install methods below (npm, Snap, `.deb`, release zips and binaries) are the original project's packages and do **not** include the fork's changes. To run the fork, clone this repository.
+
+
 ## Summary
 **MediaGrabber `v2.1`** is the full stable release on the **`mediagrabber`** branch (`https://github.com/ai-mayhemyt/mediagrabber/releases/tag/v2.1`), live on npm as **`mediagrabber@2.1.0`** (`https://www.npmjs.com/package/mediagrabber`), and published on the Ubuntu Snap Store (`https://snapcraft.io/mediagrabber`). It unifies **YouTube (`yt-dlp`)**, **Spotify (`spotdl`)**, and **Instagram / TikTok / X (`gallery-dl`)** behind one self-hosted Web UI and CLI across **Windows 10**, **Windows 11**, and **Linux (Ubuntu / Debian / Proxmox LXC)**, with **clean first-run Admin onboarding**, **Keyboard Shortcuts**, **mandatory downloader installation (`yt-dlp`, `spotdl`, `gallery-dl`, `ffmpeg`)**, **public npm CLI (`mediagrabber`)**, **Standalone `.exe` / Linux binaries**, **Unified Release Zip (`mediagrabber-v2.1.zip`)**, and **Ubuntu App Store (`Snap` + `.deb`)** distribution.
 

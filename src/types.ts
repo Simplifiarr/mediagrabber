@@ -190,7 +190,12 @@ export interface VersionInfo {
   latest: string;
   channel?: 'nightly' | 'stable';
   selected_channel?: 'nightly' | 'stable';
-  branch?: 'mediagrabber' | 'mediagrabber-nightly';
+  branch?: string;
+  edition?: string;
+  update_repo?: string;
+  upstream_repo?: string;
+  latest_message?: string;
+  latest_date?: string;
   branch_url?: string;
   is_prerelease?: boolean;
   update_available: boolean;

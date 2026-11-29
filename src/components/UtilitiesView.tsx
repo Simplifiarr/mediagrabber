@@ -1778,42 +1778,26 @@ export const UtilitiesView: React.FC<UtilitiesViewProps> = ({
                   <span>Version Manager</span>
                 </h2>
                 <p className="text-xs mt-1" style={{ color: 'var(--mg-muted)' }}>
-                  Active channel tracks{' '}
+                  Updates come only from{' '}
                   <a
-                    href={
-                      versionInfo?.branch_url ||
-                      (versionInfo?.selected_channel === 'stable'
-                        ? 'https://github.com/ai-mayhemyt/mediagrabber/tree/mediagrabber'
-                        : 'https://github.com/ai-mayhemyt/mediagrabber/tree/mediagrabber-nightly')
-                    }
+                    href={versionInfo?.branch_url || 'https://github.com/Simplifiarr/mediagrabber/commits/mediagrabber'}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="font-mono underline hover:opacity-80"
                     style={{ color: 'var(--mg-accent)' }}
                   >
-                    {versionInfo?.branch ||
-                      (versionInfo?.selected_channel === 'stable'
-                        ? 'mediagrabber'
-                        : 'mediagrabber-nightly')}
-                  </a>{' '}
-                  · Full:{' '}
-                  <a
-                    href="https://github.com/ai-mayhemyt/mediagrabber/tree/mediagrabber"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="underline hover:opacity-80"
-                  >
-                    mediagrabber
-                  </a>{' '}
-                  / Nightly:{' '}
-                  <a
-                    href="https://github.com/ai-mayhemyt/mediagrabber/tree/mediagrabber-nightly"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="underline hover:opacity-80"
-                  >
-                    mediagrabber-nightly
+                    {(versionInfo?.update_repo || 'Simplifiarr/mediagrabber') + ' (' + (versionInfo?.branch || 'mediagrabber') + ')'}
                   </a>
+                  . This is the {versionInfo?.edition || 'Simplifiarr fork'} of MediaGrabber; the original project (
+                  <a
+                    href={`https://github.com/${versionInfo?.upstream_repo || 'ai-mayhemyt/mediagrabber'}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline hover:opacity-80"
+                  >
+                    {versionInfo?.upstream_repo || 'ai-mayhemyt/mediagrabber'}
+                  </a>
+                  ) is never used for updates.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -1867,66 +1851,16 @@ export const UtilitiesView: React.FC<UtilitiesViewProps> = ({
               </div>
             </div>
 
-            <div
-              className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-lg border"
-              style={{ backgroundColor: 'var(--mg-bg)', borderColor: 'var(--mg-border)' }}
-            >
-              <div>
-                <div className="text-xs font-semibold">Auto-Updater Release Channel</div>
-                <p className="text-[11px] mt-0.5" style={{ color: 'var(--mg-muted)' }}>
-                  Full Releases track <code className="font-mono">mediagrabber</code>; Nightly Pre-Releases track{' '}
-                  <code className="font-mono">mediagrabber-nightly</code>.
-                </p>
-              </div>
-              <div
-                className="inline-flex rounded-lg border p-0.5 shrink-0"
-                style={{ backgroundColor: 'var(--mg-card)', borderColor: 'var(--mg-border)' }}
-              >
-                <button
-                  type="button"
-                  disabled={switchingChannel}
-                  onClick={() => void handleChangeReleaseChannel('stable')}
-                  className="px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors"
-                  style={{
-                    backgroundColor:
-                      (versionInfo?.selected_channel ?? 'stable') === 'stable'
-                        ? 'var(--mg-accent)'
-                        : 'transparent',
-                    color:
-                      (versionInfo?.selected_channel ?? 'stable') === 'stable'
-                        ? '#ffffff'
-                        : 'var(--mg-muted)',
-                  }}
-                >
-                  Full Releases
-                </button>
-                <button
-                  type="button"
-                  disabled={switchingChannel}
-                  onClick={() => void handleChangeReleaseChannel('nightly')}
-                  className="px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors"
-                  style={{
-                    backgroundColor:
-                      versionInfo?.selected_channel === 'nightly' ? 'var(--mg-accent)' : 'transparent',
-                    color:
-                      versionInfo?.selected_channel === 'nightly' ? '#ffffff' : 'var(--mg-muted)',
-                  }}
-                >
-                  Nightly Pre-Releases
-                </button>
-              </div>
-            </div>
-
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="p-3 rounded-lg border" style={{ backgroundColor: 'var(--mg-bg)', borderColor: 'var(--mg-border)' }}>
                 <div className="text-xs" style={{ color: 'var(--mg-muted)' }}>
-                  Current Build ({versionInfo?.channel === 'nightly' ? 'Nightly' : 'Release'}{versionInfo?.platform ? ` · ${versionInfo.platform}` : ''}{versionInfo?.is_binary ? ' · Standalone Binary' : ''})
+                  Running ({versionInfo?.edition || 'Simplifiarr fork'}{versionInfo?.platform ? ` · ${versionInfo.platform}` : ''})
                 </div>
                 <div className="font-mono text-sm font-semibold mt-1">{versionInfo?.current || 'v2.1'}</div>
               </div>
               <div className="p-3 rounded-lg border" style={{ backgroundColor: 'var(--mg-bg)', borderColor: 'var(--mg-border)' }}>
                 <div className="text-xs" style={{ color: 'var(--mg-muted)' }}>
-                  Latest {(versionInfo?.selected_channel ?? 'stable') === 'stable' ? 'Full Release' : 'Nightly Pre-Release'}
+                  Latest on your fork{versionInfo?.latest_message ? ` · ${versionInfo.latest_message}` : ''}
                 </div>
                 <div className="font-mono text-sm font-semibold mt-1">{versionInfo?.latest || 'v2.1'}</div>
               </div>

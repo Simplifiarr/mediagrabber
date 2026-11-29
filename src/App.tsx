@@ -227,7 +227,7 @@ export default function App() {
           lastNotifiedVersionRef.current = data.latest;
           notify(
             'info',
-            `MediaGrabber ${data.latest} is available (currently on ${data.current}).`
+            `Update available on your fork: ${data.latest_message || data.latest}. Install it from Utilities > Version Manager or the updater script.`
           );
           notifications.notifyVersionUpdate(String(data.latest));
         }
