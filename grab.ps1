@@ -195,7 +195,13 @@ $ArgsList = @(
 if ($RateLimit) { $ArgsList += @("--limit-rate", $RateLimit) }
 if ($CookiesYoutube -and (Test-Path $CookiesYoutube)) { $ArgsList += @("--cookies", $CookiesYoutube) }
 if ($DenoBin) { $ArgsList += @("--js-runtimes", "deno:$DenoBin", "--remote-components", "ejs:github") }
-if ($AllowPlaylist) { $ArgsList += "--yes-playlist" } else { $ArgsList += "--no-playlist" }
+# Pace requests so YouTube does not rate-limit or bot-check the session.
+$ArgsList += @("--sleep-requests", "1")
+if ($AllowPlaylist) {
+    $ArgsList += @("--yes-playlist", "--sleep-interval", "5", "--max-sleep-interval", "15")
+} else {
+    $ArgsList += "--no-playlist"
+}
 if ($EmbedSubs -and (-not $AudioOnly)) { $ArgsList += @("--write-subs", "--write-auto-subs", "--embed-subs", "--sub-langs", "en.*,en") }
 if ($SponsorBlock) { $ArgsList += @("--sponsorblock-remove", "sponsor") }
 
@@ -211,22 +217,28 @@ Write-GrabLog "Running yt-dlp..."
 & $YtDlp @ArgsList 2>&1 | ForEach-Object { Write-Output "$_" }
 $ExitCode = $LASTEXITCODE
 
-if ($ExitCode -eq 0) {
-    $MediaExts = if ($AudioOnly) { @(".mp3", ".flac", ".m4a", ".opus") } else { @(".mp4", ".mkv", ".webm") }
-    $MediaFile = Get-ChildItem -Path $TempDir -Recurse -File -ErrorAction SilentlyContinue |
-        Where-Object { $MediaExts -contains $_.Extension.ToLowerInvariant() } |
-        Sort-Object LastWriteTime -Descending | Select-Object -First 1
+# Move every finished file, even when some playlist items failed
+# (yt-dlp exits non-zero with --ignore-errors if any single item fails).
+$MediaExts = if ($AudioOnly) { @(".mp3", ".flac", ".m4a", ".opus") } else { @(".mp4", ".mkv", ".webm") }
+$MediaFiles = @(Get-ChildItem -Path $TempDir -Recurse -File -ErrorAction SilentlyContinue |
+    Where-Object { $MediaExts -contains $_.Extension.ToLowerInvariant() } |
+    Sort-Object LastWriteTime)
+$Moved = 0
+$MoveFailed = 0
 
-    if ($MediaFile) {
+foreach ($MediaFile in $MediaFiles) {
+    try {
         $BaseName = [System.IO.Path]::GetFileNameWithoutExtension($MediaFile.Name)
         $MediaParent = $MediaFile.Directory.FullName
         $InfoPath = Join-Path $MediaParent "$BaseName.info.json"
         $Uploader = "Unknown Uploader"
         $Year = (Get-Date -Format "yyyy")
-        if (Test-Path $InfoPath) {
+        if (Test-Path -LiteralPath $InfoPath) {
             try {
-                $InfoObj = Get-Content -Path $InfoPath -Raw | ConvertFrom-Json
-                if ($InfoObj.uploader) { $Uploader = [string]$InfoObj.uploader }
+                $InfoObj = Get-Content -LiteralPath $InfoPath -Raw | ConvertFrom-Json
+                foreach ($field in @("uploader", "channel", "artist", "creator", "playlist_uploader")) {
+                    if ($InfoObj.$field) { $Uploader = [string]$InfoObj.$field; break }
+                }
                 if ($InfoObj.upload_date -and "$($InfoObj.upload_date)".Length -ge 4) {
                     $Year = "$($InfoObj.upload_date)".Substring(0, 4)
                 }
@@ -249,22 +261,40 @@ if ($ExitCode -eq 0) {
         New-Item -ItemType Directory -Force -Path $FinalDir | Out-Null
 
         $DestMedia = Join-Path $FinalDir $MediaFile.Name
-        Move-Item -Force -Path $MediaFile.FullName -Destination $DestMedia
-        Write-GrabLog "FINAL_FILE: $DestMedia"
+        Move-Item -Force -LiteralPath $MediaFile.FullName -Destination $DestMedia -ErrorAction Stop
+        $Moved++
 
         foreach ($ext in @(".webp", ".jpg", ".jpeg", ".png")) {
             $ThumbPath = Join-Path $MediaParent "$BaseName$ext"
-            if (Test-Path $ThumbPath) {
+            if (Test-Path -LiteralPath $ThumbPath) {
                 $DestThumb = Join-Path $FinalDir "$BaseName$ext"
-                Move-Item -Force -Path $ThumbPath -Destination $DestThumb
+                Move-Item -Force -LiteralPath $ThumbPath -Destination $DestThumb
                 Write-GrabLog "FINAL_THUMB: $DestThumb"
             }
         }
-        if (Test-Path $InfoPath) {
-            Move-Item -Force -Path $InfoPath -Destination (Join-Path $FinalDir "$BaseName.info.json")
+        if (Test-Path -LiteralPath $InfoPath) {
+            Move-Item -Force -LiteralPath $InfoPath -Destination (Join-Path $FinalDir "$BaseName.info.json")
         }
+        # FINAL_FILE last so the server's thumbnail/info lookups find the moved files.
+        Write-GrabLog "FINAL_FILE: $DestMedia"
+    } catch {
+        $MoveFailed++
+        Write-GrabLog "ERROR: could not move $($MediaFile.Name) to the library: $($_.Exception.Message)"
     }
 }
 
 Pop-Location
+
+if ($MoveFailed -gt 0) {
+    Write-GrabLog "MOVE_FAILED: $MoveFailed file(s) were left in $TempDir"
+    exit 1
+}
+if ($Moved -gt 0) {
+    if ($ExitCode -ne 0) {
+        Write-GrabLog "PARTIAL: saved $Moved file(s); some items failed or were unavailable (see errors above)."
+    } else {
+        Write-GrabLog "SAVED: $Moved file(s)."
+    }
+    exit 0
+}
 exit $ExitCode

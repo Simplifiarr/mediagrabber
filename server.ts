@@ -1849,7 +1849,7 @@ async function startServer() {
         let detectedEngine: string = job.engine;
         let galleryDownloadStarted = false;
 
-        const exitCode = await runCommandStreaming(jobId, grabCmd.bin, launchArgs, env, (line) => {
+        let exitCode = await runCommandStreaming(jobId, grabCmd.bin, launchArgs, env, (line) => {
         if (line.includes('Engine → SPOTIFY')) {
           detectedEngine = 'SPOTIFY';
           job.engine = 'SPOTIFY';
@@ -1926,6 +1926,18 @@ async function startServer() {
         } else {
           job.title = path.basename(job.file, path.extname(job.file));
         }
+      }
+
+      // A file that never left the temp folder was not saved to the library.
+      // Report it as a failure instead of a false "done".
+      const isUnderDir = (file: string, dir: string) => {
+        const rel = path.relative(path.resolve(dir), path.resolve(file));
+        return !!rel && !rel.startsWith('..') && !path.isAbsolute(rel);
+      };
+      if (job.file && [tempJobDir, SYSTEM_TMP_GRAB_DIR, TMP_DIR].some((d) => isUnderDir(job.file!, d))) {
+        appendJobLog(job, `[mediagrabber] File was downloaded but not moved to your library; it is still in ${path.dirname(job.file)}`);
+        job.file = null;
+        if (exitCode === 0) exitCode = 1;
       }
 
       const localThumb = scanForLocalThumbnail(job.file, tempJobDir);
@@ -2012,8 +2024,9 @@ async function startServer() {
         if (rateLimit) {
           args.push('--limit-rate', rateLimit);
         }
+        args.push('--sleep-requests', '1');
         if (job.options?.playlist_mode === 'playlist') {
-          args.push('--yes-playlist');
+          args.push('--yes-playlist', '--sleep-interval', '5', '--max-sleep-interval', '15');
         } else {
           args.push('--no-playlist');
         }
