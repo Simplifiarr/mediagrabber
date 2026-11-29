@@ -44,6 +44,7 @@ import {
   ToastMessage,
   UserAccount,
 } from '../types';
+import { LibraryFoldersSettings } from './LibraryFoldersSettings';
 
 export const THEME_PRESETS: Record<string, { label: string; colors: ThemeColors; isLight?: boolean }> = {
   default: {
@@ -1824,8 +1825,8 @@ export const QuickStartModal: React.FC<{
     ? [
         { id: 'admin', label: 'Admin Account' },
         { id: 'libraries', label: 'Media Libraries' },
-        { id: 'quality', label: 'Format & Cleanup' },
-        { id: 'connections', label: 'Alerts & Sync' },
+        { id: 'quality', label: 'Download Quality' },
+        { id: 'connections', label: 'Alerts & Jellyfin' },
         { id: 'finish', label: 'Finish' },
       ]
     : [
@@ -2365,52 +2366,22 @@ export const QuickStartModal: React.FC<{
               <span>Configure Media Library Folders</span>
             </div>
             <p className="text-xs" style={{ color: 'var(--mg-muted)' }}>
-              Point each download engine to your server storage folders. Directories are created automatically if needed.
+              Every download has a <strong>tag</strong> (YouTube, Movies, TV, Music Videos, Music, Audiobooks, Podcasts…). Each tag
+              goes to a folder on a drive, laid out the way Jellyfin expects. If you use Simplifiarr, press{' '}
+              <strong>Import from Simplifiarr</strong> to copy its drives and folders, pick a default drive per tag, and press{' '}
+              <strong>Save</strong>. You can change this later in Settings → Library folders.
             </p>
+            <LibraryFoldersSettings onNotify={onNotify} />
             <label className="flex flex-col gap-1 text-xs font-medium">
-              <span>YouTube Video Base Path</span>
-              <input
-                type="text"
-                value={draft.yt_base_path || ''}
-                onChange={(e) => updateDraft('yt_base_path', e.target.value)}
-                placeholder="/media/YouTube"
-                className={`${inputClass} font-mono`}
-                style={inputStyle}
-              />
-            </label>
-            <label className="flex flex-col gap-1 text-xs font-medium">
-              <span>Music Library Path (YT Music &amp; Spotify)</span>
-              <input
-                type="text"
-                value={draft.music_base_path || ''}
-                onChange={(e) => updateDraft('music_base_path', e.target.value)}
-                placeholder="/opt/navidrome/music/navidrome/music"
-                className={`${inputClass} font-mono`}
-                style={inputStyle}
-              />
-            </label>
-            <label className="flex flex-col gap-1 text-xs font-medium">
-              <span>Gallery Base Path</span>
+              <span>Gallery folder (Instagram, TikTok, X)</span>
               <input
                 type="text"
                 value={draft.gallery_base_path || ''}
                 onChange={(e) => updateDraft('gallery_base_path', e.target.value)}
-                placeholder="/media/Gallery"
+                placeholder="Folder for Instagram, TikTok and X saves"
                 className={`${inputClass} font-mono`}
                 style={inputStyle}
               />
-            </label>
-            <label className="flex flex-col gap-1 text-xs font-medium">
-              <span>Folder Organization</span>
-              <select
-                value={draft.folder_structure || 'default'}
-                onChange={(e) => updateDraft('folder_structure', e.target.value as 'default' | 'flat')}
-                className={inputClass}
-                style={inputStyle}
-              >
-                <option value="default">Creator / Year Subfolders (Recommended)</option>
-                <option value="flat">Single Flat Folder</option>
-              </select>
             </label>
           </div>
         )}
@@ -2420,7 +2391,7 @@ export const QuickStartModal: React.FC<{
           <div className="flex flex-col gap-3">
             <div className="flex items-center gap-2 text-xs font-semibold">
               <Sliders className="w-4 h-4" style={{ color: 'var(--mg-accent)' }} />
-              <span>Preferred Quality &amp; Auto-Cleanup</span>
+              <span>Download Quality</span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label className="flex flex-col gap-1 text-xs font-medium">
@@ -2481,7 +2452,7 @@ export const QuickStartModal: React.FC<{
               </label>
             </div>
             <label className="flex flex-col gap-1 text-xs font-medium">
-              <span>Stale Download Timeout (minutes, 5–1440)</span>
+              <span>Stop a stuck download after (minutes)</span>
               <input
                 type="number"
                 min={5}
@@ -2509,7 +2480,7 @@ export const QuickStartModal: React.FC<{
           <div className="flex flex-col gap-3">
             <div className="flex items-center gap-2 text-xs font-semibold">
               <Server className="w-4 h-4" style={{ color: 'var(--mg-accent)' }} />
-              <span>Alerts, Webhooks &amp; Media Servers</span>
+              <span>Alerts &amp; Jellyfin</span>
             </div>
             <div
               className="p-3 rounded-lg border flex flex-wrap items-center justify-between gap-3"
@@ -2521,7 +2492,8 @@ export const QuickStartModal: React.FC<{
                   <span>Browser / PWA Push Notifications</span>
                 </div>
                 <p className="text-[11px] mt-0.5" style={{ color: 'var(--mg-muted)' }}>
-                  Receive download completion alerts directly on this device.
+                  Get a notification on this device when a download finishes or fails. On a phone, open MediaGrabber through its
+                  https:// Tailscale address and install it first (Android: Install app; iPhone: Share → Add to Home Screen).
                 </p>
               </div>
               <button
@@ -2536,7 +2508,7 @@ export const QuickStartModal: React.FC<{
 
             <div className="flex flex-col gap-1.5">
               <label className="text-xs font-medium">
-                Webhook URL (Discord, Slack, ntfy, or Apple Shortcut — optional)
+                Discord / ntfy webhook (optional, message when a download finishes or fails)
               </label>
               <div className="flex gap-2">
                 <input
@@ -2562,7 +2534,7 @@ export const QuickStartModal: React.FC<{
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
               <label className="flex flex-col gap-1 text-xs font-medium">
-                <span>Jellyfin URL (optional)</span>
+                <span>Jellyfin URL (optional, refreshes the library after a download)</span>
                 <input
                   type="url"
                   value={draft.jellyfin_url || ''}
@@ -2584,17 +2556,6 @@ export const QuickStartModal: React.FC<{
                 />
               </label>
             </div>
-            <label className="flex flex-col gap-1 text-xs font-medium">
-              <span>Navidrome URL (optional)</span>
-              <input
-                type="url"
-                value={draft.navidrome_url || ''}
-                onChange={(e) => updateDraft('navidrome_url', e.target.value)}
-                placeholder="http://localhost:4533"
-                className={`${inputClass} font-mono`}
-                style={inputStyle}
-              />
-            </label>
           </div>
         )}
 
@@ -2648,11 +2609,11 @@ export const QuickStartModal: React.FC<{
                     <FolderOpen className="w-3.5 h-3.5" style={{ color: 'var(--mg-accent)' }} />
                     <span>Library &amp; Formats</span>
                   </div>
-                  <p className="text-[11px] font-mono truncate" style={{ color: 'var(--mg-text)' }}>
-                    {draft.yt_base_path || '/media/YouTube'}
+                  <p className="text-[11px]" style={{ color: 'var(--mg-text)' }}>
+                    Folders per tag: Settings → Library folders
                   </p>
                   <p className="text-[11px]" style={{ color: 'var(--mg-muted)' }}>
-                    {draft.video_res || '1080'}p {(draft.container || 'mp4').toUpperCase()} · {(draft.audio_format || 'mp3').toUpperCase()} {draft.audio_bitrate || '320'}k · {draft.stale_timeout_minutes ?? 120}m cleanup
+                    {draft.video_res || '1080'}p {(draft.container || 'mp4').toUpperCase()} · {(draft.audio_format || 'mp3').toUpperCase()} {draft.audio_bitrate || '320'}k
                   </p>
                 </div>
               )}
@@ -2663,14 +2624,16 @@ export const QuickStartModal: React.FC<{
               <div style={{ color: 'var(--mg-muted)' }}>
                 <strong style={{ color: 'var(--mg-text)' }}>Ready for iPad &amp; Desktop:</strong> Completed jobs include{' '}
                 <strong style={{ color: 'var(--mg-text)' }}>Preview</strong> for instant streaming and{' '}
-                <strong style={{ color: 'var(--mg-text)' }}>Send to Device</strong> for 1-hour Files app downloads. Follow YouTube channels in the sidebar RSS widget anytime.
+                <strong style={{ color: 'var(--mg-text)' }}>Send to Device</strong> for 1-hour Files app downloads. On the{' '}
+                <strong style={{ color: 'var(--mg-text)' }}>Home</strong> page, paste a link or follow YouTube channels and Spotify
+                playlists, pick a tag for each, and turn on Auto-grab.
               </div>
             </div>
 
             <div className="p-3 rounded-lg border flex items-start gap-2.5 text-xs" style={{ backgroundColor: 'var(--mg-bg)', borderColor: 'var(--mg-border)' }}>
               <Rss className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--mg-accent)' }} />
               <div className="flex-1 flex flex-wrap items-center justify-between gap-2" style={{ color: 'var(--mg-muted)' }}>
-                <span>Want to fine-tune cookies, SMTP email, or custom yt-dlp flags later?</span>
+                <span>Need sign-in cookies (if YouTube blocks downloads), phone alerts, or extra yt-dlp options later?</span>
                 {isAdmin && (
                   <button
                     type="button"
@@ -2770,10 +2733,7 @@ export const QuickStartModal: React.FC<{
                   onClick={() =>
                     void savePartialSettings(
                       {
-                        yt_base_path: draft.yt_base_path,
-                        music_base_path: draft.music_base_path,
                         gallery_base_path: draft.gallery_base_path,
-                        folder_structure: draft.folder_structure,
                       },
                       2
                     )
@@ -2781,7 +2741,7 @@ export const QuickStartModal: React.FC<{
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold text-white whitespace-nowrap disabled:opacity-50"
                   style={{ backgroundColor: 'var(--mg-accent)' }}
                 >
-                  <span>{busy ? 'Saving...' : 'Save Libraries & Next'}</span>
+                  <span>{busy ? 'Saving...' : 'Next'}</span>
                   <ChevronRight className="w-3.5 h-3.5" />
                 </button>
               </>
@@ -2843,7 +2803,6 @@ export const QuickStartModal: React.FC<{
                         webhook_url: draft.webhook_url || '',
                         jellyfin_url: draft.jellyfin_url || '',
                         jellyfin_api_key: draft.jellyfin_api_key || '',
-                        navidrome_url: draft.navidrome_url || '',
                       },
                       4
                     )

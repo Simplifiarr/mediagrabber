@@ -1,7 +1,10 @@
-# MediaGrabber v2.1 - Windows 10 & Windows 11 Auto-Installer
+# MediaGrabber (Simplifiarr fork) - Windows 10 & Windows 11 installer
+# Installs FFmpeg, Python and the downloaders, clones the fork's "mediagrabber" branch,
+# builds the app and (with -RegisterStartupTask) starts it at logon.
 param(
+    # Kept so older commands still work; the fork has a single branch.
     [ValidateSet("stable", "nightly", "")]
-    [string]$Channel = "",
+    [string]$Channel = "stable",
     [int]$Port = 3000,
     [string]$InstallDir = "C:\MediaGrabber",
     [string]$DataDir = $(Join-Path $env:LOCALAPPDATA "MediaGrabber"),
@@ -11,21 +14,14 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-Write-Host "==> MediaGrabber v2.1 Windows Installer" -ForegroundColor Cyan
+Write-Host "==> MediaGrabber (Simplifiarr fork) Windows Installer" -ForegroundColor Cyan
 
 $osBuild = [Environment]::OSVersion.Version.Build
 $winLabel = if ($osBuild -ge 22000) { "Windows 11 (Build $osBuild)" } else { "Windows 10 (Build $osBuild)" }
 Write-Host "==> Detected OS: $winLabel" -ForegroundColor Green
 
-if (-not $Channel) {
-    Write-Host ""
-    Write-Host "Select MediaGrabber release channel:"
-    Write-Host "  1) Full Releases (Stable - recommended)"
-    Write-Host "  2) Nightly Pre-Releases"
-    $choice = Read-Host "Choose [1/2] (default: 1)"
-    $Channel = if ($choice -eq "2") { "nightly" } else { "stable" }
-}
-Write-Host "==> Release channel: $Channel" -ForegroundColor Green
+# The fork has one branch (mediagrabber); there is no nightly channel.
+$Channel = "stable"
 
 function Update-SessionPath {
     $parts = New-Object System.Collections.Generic.List[string]
@@ -80,21 +76,29 @@ function Find-RealPython {
     if ($cmdPy3 -and ($cmdPy3.Source -notmatch '\\Microsoft\\WindowsApps\\python3\.exe$')) {
         $candidates.Add($cmdPy3.Source)
     }
-    foreach ($py in $candidates) {
+    # spotdl needs Python 3.10 or newer. Folder names sort badly (Python39 > Python312),
+    # so ask each candidate for its version and take the newest 3.10+.
+    $best = $null
+    $bestMinor = -1
+    foreach ($py in ($candidates | Select-Object -Unique)) {
         if ($py -and (Test-Path $py)) {
             $prevPref = $ErrorActionPreference
             $ErrorActionPreference = "Continue"
             try {
-                $ver = & $py -c "import sys; print(sys.version_info[0])" 2>$null
-                if ($LASTEXITCODE -eq 0 -and "$ver".Trim() -eq "3") {
-                    return $py
+                $ver = & $py -c "import sys; print(sys.version_info[0], sys.version_info[1])" 2>$null
+                if ($LASTEXITCODE -eq 0) {
+                    $parts = "$ver".Trim() -split " "
+                    if ($parts[0] -eq "3" -and [int]$parts[1] -ge 10 -and [int]$parts[1] -gt $bestMinor) {
+                        $best = $py
+                        $bestMinor = [int]$parts[1]
+                    }
                 }
             } catch {} finally {
                 $ErrorActionPreference = $prevPref
             }
         }
     }
-    return $null
+    return $best
 }
 
 function Install-WinGetTool {
@@ -152,6 +156,10 @@ if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
 if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
     Install-WinGetTool -PackageId "Gyan.FFmpeg" -Label "FFmpeg" | Out-Null
 }
+# Deno lets yt-dlp solve YouTube's JavaScript challenges (needed for many videos).
+if (-not (Get-Command deno -ErrorAction SilentlyContinue)) {
+    Install-WinGetTool -PackageId "DenoLand.Deno" -Label "Deno" | Out-Null
+}
 $PythonExe = Find-RealPython
 if (-not $PythonExe) {
     Install-WinGetTool -PackageId "Python.Python.3.12" -Label "Python 3.12" | Out-Null
@@ -162,7 +170,7 @@ if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
     throw "Node.js 20+ or 22 LTS is required. Install it from https://nodejs.org/ and re-run this script."
 }
 if (-not $PythonExe) {
-    throw "Python 3 is required to install yt-dlp, spotdl, and gallery-dl. Install Python 3.12 from https://www.python.org/downloads/ and re-run."
+    throw "Python 3.10 or newer is required (spotdl does not run on 3.9). Install Python 3.12 from https://www.python.org/downloads/ and re-run."
 }
 if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
     throw "FFmpeg is mandatory for MediaGrabber media muxing and transcoding. Install Gyan.FFmpeg via WinGet or https://ffmpeg.org/."
@@ -215,7 +223,7 @@ if ($ScriptRoot -and (Test-Path (Join-Path $ScriptRoot "package.json"))) {
         if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
             throw "Git is required to clone MediaGrabber into $InstallDir."
         }
-        $CloneBranch = if ($Channel -eq "nightly") { "mediagrabber-nightly" } else { "mediagrabber" }
+        $CloneBranch = "mediagrabber"
         Write-Host "==> Cloning MediaGrabber (branch $CloneBranch) into $InstallDir..."
         git clone -b $CloneBranch https://github.com/Simplifiarr/mediagrabber.git $InstallDir
     }
@@ -246,7 +254,8 @@ if (-not (Test-Path $EnvFile)) {
 
 # 5. Build frontend + bundled server.cjs (and standalone .exe)
 Write-Host "==> Installing Node dependencies..."
-npm install --no-package-lock --legacy-peer-deps
+# --include=dev: the build needs devDependencies (esbuild) even if NODE_ENV=production is set.
+npm install --no-package-lock --legacy-peer-deps --include=dev
 if ($LASTEXITCODE -ne 0) { throw "npm install failed." }
 
 Write-Host "==> Building Web UI & bundled Node server..."

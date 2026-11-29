@@ -1,3 +1,5 @@
+> **Simplifiarr fork:** this is the original project's guide. For this fork (install, setup, tags and library folders) see [README.md](README.md).
+
 <div align="center">
 
 <img src="public/logo.png" alt="MediaGrabber" width="320" />
