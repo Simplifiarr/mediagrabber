@@ -25,7 +25,7 @@ for /d %%D in ("%APPDATA%\Python\Python*") do (
 )
 
 if not exist "node_modules" (
-  call npm install --no-package-lock --legacy-peer-deps
+  call npm install --no-package-lock --legacy-peer-deps --include=dev
 )
 if not exist "dist\index.html" (
   call npm run build

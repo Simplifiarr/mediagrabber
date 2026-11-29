@@ -15,6 +15,28 @@ interface NightlyReleaseNote {
   items: ChangelogEntryItem[];
 }
 
+// Changes in the Simplifiarr fork. Newest first; add an entry when the fork changes.
+const FORK_RELEASES: NightlyReleaseNote[] = [
+  {
+    version: 'v2.1-fork',
+    channel: 'Simplifiarr fork',
+    date: '2026-11-29',
+    summary:
+      'Simplified for a home Jellyfin setup: a Home page with YouTube and Spotify feeds, Jellyfin-ready files, and download fixes. Updates come only from Simplifiarr/mediagrabber.',
+    items: [
+      { kind: 'new', text: 'Home page: "Grab a link" box plus one card per followed feed, with Saved markers, one-click downloads and an Auto-grab switch per feed.' },
+      { kind: 'new', text: 'Spotify feeds: follow playlists (no key needed) and artists (free Spotify Client ID/Secret), checked every 15 minutes with YouTube channels.' },
+      { kind: 'new', text: 'Jellyfin-ready layout: videos in Channel/Season <Year>/ with .nfo, thumbnails and channel art; music in Artist/Album/ with tags and cover art embedded. Backfill script for older downloads.' },
+      { kind: 'new', text: 'Updates come only from the fork (Utilities > Version Manager compares commits on Simplifiarr/mediagrabber); the version reads v2.1-fork.' },
+      { kind: 'fix', text: 'Following a YouTube @handle follows that channel, not a channel featured on its page.' },
+      { kind: 'fix', text: 'Every playlist item is moved to the library; a file left in temp counts as failed, not done. YouTube requests are paced to avoid rate limits.' },
+      { kind: 'fix', text: 'Files moved into the library take the folder permissions (Jellyfin could not read them before).' },
+      { kind: 'fix', text: 'Spotify file names no longer end in ".{ext}.mp3".' },
+      { kind: 'fix', text: 'Updating no longer drops the build tools, which left the old server running after an update.' },
+    ],
+  },
+];
+
 const NIGHTLY_RELEASES: NightlyReleaseNote[] = [
   {
     version: 'v2.1',
@@ -359,14 +381,14 @@ export const ChangelogModal: React.FC<{
                   color: 'var(--mg-accent)',
                 }}
               >
-                {versionInfo?.channel === 'stable' ? 'Stable' : 'Nightly Channel'}
+                {versionInfo?.edition || 'Simplifiarr fork'}
               </span>
             </div>
             <p className="text-xs mt-1" style={{ color: 'var(--mg-muted)' }}>
-              Recent updates, fixes, and security hardening across MediaGrabber stable and nightly releases.
-              {versionInfo?.update_available && versionInfo.latest
-                ? ` Upstream ${versionInfo.latest} is available in Utilities → Server Manager.`
-                : ''}
+              Changes in your fork, followed by the original project&apos;s release history.
+              {versionInfo?.update_available
+                ? ` An update from your fork is available${versionInfo.latest_message ? `: ${versionInfo.latest_message}` : ''}. Install it from Utilities → Version Manager or the updater script.`
+                : ' You are up to date with your fork.'}
             </p>
           </div>
           <button
@@ -381,7 +403,7 @@ export const ChangelogModal: React.FC<{
         </div>
 
         <div className="flex flex-col gap-3">
-          {NIGHTLY_RELEASES.map((release) => {
+          {[...FORK_RELEASES, ...NIGHTLY_RELEASES].map((release, index) => {
             const normalizedCurrent = currentVersion
               .trim()
               .replace(/-(?:linux|windows11|windows10|windows|macos|darwin)$/i, '')
@@ -389,9 +411,15 @@ export const ChangelogModal: React.FC<{
             const isCurrent =
               release.version.toLowerCase() === currentVersion.trim().toLowerCase() ||
               release.version.toLowerCase() === normalizedCurrent;
+            const isFirstUpstream = index === FORK_RELEASES.length;
             return (
+              <React.Fragment key={release.version}>
+              {isFirstUpstream && (
+                <h3 className="text-xs font-semibold mt-2" style={{ color: 'var(--mg-muted)' }}>
+                  Original project (ai-mayhemyt/mediagrabber), not installed from here
+                </h3>
+              )}
               <section
-                key={release.version}
                 className="p-4 rounded-xl border flex flex-col gap-2.5"
                 style={{
                   backgroundColor: 'var(--mg-bg)',
@@ -446,6 +474,7 @@ export const ChangelogModal: React.FC<{
                   })}
                 </ul>
               </section>
+              </React.Fragment>
             );
           })}
         </div>

@@ -4555,11 +4555,13 @@ async function startServer() {
       const npmBin = IS_WINDOWS ? 'npm.cmd' : 'npm';
       await execFileAsync(
         npmBin,
-        ['install', '--no-package-lock', '--legacy-peer-deps'],
+        ['install', '--no-package-lock', '--legacy-peer-deps', '--include=dev'],
         { cwd, timeout: 120000, shell: IS_WINDOWS }
       );
       await execFileAsync(npmBin, ['run', 'build'], { cwd, timeout: 120000, shell: IS_WINDOWS });
-      await execFileAsync(npmBin, ['run', 'build:server'], { cwd, timeout: 120000, shell: IS_WINDOWS }).catch(() => {});
+      // Don't swallow this: a failed server build would leave the old server running
+      // while the code claims to be updated.
+      await execFileAsync(npmBin, ['run', 'build:server'], { cwd, timeout: 120000, shell: IS_WINDOWS });
 
       res.json({
         ok: true,
