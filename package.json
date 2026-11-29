@@ -51,6 +51,7 @@
     "!public/assets/aistudio/**",
     "grab",
     "grab.ps1",
+    "grab-jellyfin.ps1",
     "deploy/**/*",
     "README.md",
     "WINDOWS.md",

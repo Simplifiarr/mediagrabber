@@ -34,6 +34,8 @@ function Write-GrabLog {
     Write-Output "[$(Get-Date -Format 'HH:mm:ss')] $Message"
 }
 
+. (Join-Path $PSScriptRoot "grab-jellyfin.ps1")
+
 function Resolve-GrabTool {
     param([string]$Name)
     $cmd = Get-Command $Name -ErrorAction SilentlyContinue
@@ -188,7 +190,8 @@ $YtRelOut = ".\\" + ($YtTemplate -replace '/', '\')
 $ArgsList = @(
     "--no-mtime", "--no-part", "--ignore-errors", "--continue", "--no-overwrites", "--newline",
     "--download-archive", $ArchiveFile,
-    "--write-info-json", "--write-thumbnail", "--embed-metadata",
+    "--write-info-json", "--write-thumbnail", "--convert-thumbnails", "jpg",
+    "--embed-metadata", "--embed-thumbnail",
     "--concurrent-fragments", "4", "--geo-bypass",
     "--retries", "10", "--fragment-retries", "10"
 )
@@ -206,6 +209,7 @@ if ($EmbedSubs -and (-not $AudioOnly)) { $ArgsList += @("--write-subs", "--write
 if ($SponsorBlock) { $ArgsList += @("--sponsorblock-remove", "sponsor") }
 
 if ($AudioOnly) {
+    $ArgsList += Get-MusicTagArgs
     $ArgsList += @("--extract-audio", "--audio-format", $AudioFormat, "--audio-quality", "0", "-o", $YtRelOut)
 } else {
     $ArgsList += @("-f", "bv*[height<=$VideoRes]+ba/b[height<=$VideoRes]/b", "--merge-output-format", $Container, "-o", $YtRelOut)
@@ -231,32 +235,24 @@ foreach ($MediaFile in $MediaFiles) {
         $BaseName = [System.IO.Path]::GetFileNameWithoutExtension($MediaFile.Name)
         $MediaParent = $MediaFile.Directory.FullName
         $InfoPath = Join-Path $MediaParent "$BaseName.info.json"
-        $Uploader = "Unknown Uploader"
-        $Year = (Get-Date -Format "yyyy")
-        if (Test-Path -LiteralPath $InfoPath) {
-            try {
-                $InfoObj = Get-Content -LiteralPath $InfoPath -Raw | ConvertFrom-Json
-                foreach ($field in @("uploader", "channel", "artist", "creator", "playlist_uploader")) {
-                    if ($InfoObj.$field) { $Uploader = [string]$InfoObj.$field; break }
-                }
-                if ($InfoObj.upload_date -and "$($InfoObj.upload_date)".Length -ge 4) {
-                    $Year = "$($InfoObj.upload_date)".Substring(0, 4)
-                }
-            } catch {}
-        }
-        $UploaderSafe = ($Uploader -replace '[<>:"/\\|?*\x00-\x1f]', '_').Trim(' ', '.')
-        if (-not $UploaderSafe) { $UploaderSafe = "Unknown Uploader" }
+        $InfoObj = Read-InfoJson $InfoPath
 
         $BaseDestRoot = if ($AudioOnly) { $MusicDir } else { $YtDir }
         $TempFull = (Resolve-Path $TempDir).Path.TrimEnd('\')
         $ParentFull = $MediaParent.TrimEnd('\')
+        $JellyfinLayout = $false
         if ($ParentFull.Length -gt $TempFull.Length) {
+            # A custom naming template with sub-folders decides the layout.
             $RelSub = $ParentFull.Substring($TempFull.Length).TrimStart('\')
             $FinalDir = Join-Path $BaseDestRoot $RelSub
         } elseif ($FolderStructure -eq "flat") {
             $FinalDir = $BaseDestRoot
+        } elseif ($AudioOnly) {
+            $FinalDir = Get-MusicFolder $InfoObj $BaseDestRoot
+            $JellyfinLayout = $true
         } else {
-            $FinalDir = Join-Path (Join-Path $BaseDestRoot $UploaderSafe) $Year
+            $FinalDir = Get-VideoFolder $InfoObj $BaseDestRoot
+            $JellyfinLayout = $true
         }
         New-Item -ItemType Directory -Force -Path $FinalDir | Out-Null
 
@@ -264,16 +260,27 @@ foreach ($MediaFile in $MediaFiles) {
         Move-Item -Force -LiteralPath $MediaFile.FullName -Destination $DestMedia -ErrorAction Stop
         $Moved++
 
-        foreach ($ext in @(".webp", ".jpg", ".jpeg", ".png")) {
+        foreach ($ext in @(".jpg", ".webp", ".jpeg", ".png")) {
             $ThumbPath = Join-Path $MediaParent "$BaseName$ext"
-            if (Test-Path -LiteralPath $ThumbPath) {
+            if (-not (Test-Path -LiteralPath $ThumbPath)) { continue }
+            if ($JellyfinLayout -and $AudioOnly) {
+                # Cover art is embedded in the file; keep one cover.jpg per album folder.
+                $DestThumb = Join-Path $FinalDir "cover$ext"
+                if (Test-Path -LiteralPath $DestThumb) { Remove-Item -LiteralPath $ThumbPath -Force; continue }
+            } elseif ($JellyfinLayout) {
+                $DestThumb = Join-Path $FinalDir "$BaseName-thumb$ext"
+            } else {
                 $DestThumb = Join-Path $FinalDir "$BaseName$ext"
-                Move-Item -Force -LiteralPath $ThumbPath -Destination $DestThumb
-                Write-GrabLog "FINAL_THUMB: $DestThumb"
             }
+            Move-Item -Force -LiteralPath $ThumbPath -Destination $DestThumb
+            Write-GrabLog "FINAL_THUMB: $DestThumb"
         }
         if (Test-Path -LiteralPath $InfoPath) {
             Move-Item -Force -LiteralPath $InfoPath -Destination (Join-Path $FinalDir "$BaseName.info.json")
+        }
+        if ($JellyfinLayout -and -not $AudioOnly -and $InfoObj) {
+            Write-EpisodeNfo $InfoObj (Join-Path $FinalDir "$BaseName.nfo")
+            Write-ShowMetadata $InfoObj (Split-Path -Parent $FinalDir) $YtDlp | ForEach-Object { Write-GrabLog "$_" }
         }
         # FINAL_FILE last so the server's thumbnail/info lookups find the moved files.
         Write-GrabLog "FINAL_FILE: $DestMedia"
