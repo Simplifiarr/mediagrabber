@@ -556,11 +556,33 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         style={{ backgroundColor: 'var(--mg-card)', borderColor: 'var(--mg-border)' }}
       >
         <h2 className="font-display text-sm font-semibold border-b pb-2.5" style={{ borderColor: 'var(--mg-border)' }}>
-          Cookies, SMTP &amp; Extractor Arguments
+          Sign-in Cookies (only if downloads get blocked)
         </h2>
+        <div className="text-xs flex flex-col gap-1.5" style={{ color: 'var(--mg-muted)' }}>
+          <p>
+            You don&apos;t need these until a site blocks downloads. For YouTube that is the error{' '}
+            <em>&quot;Sign in to confirm you&apos;re not a bot&quot;</em>; for Instagram/TikTok/X it is private or login-only posts.
+          </p>
+          <ol className="list-decimal pl-5 flex flex-col gap-0.5">
+            <li>
+              In Chrome or Firefox, install the extension <strong>&quot;Get cookies.txt LOCALLY&quot;</strong>.
+            </li>
+            <li>
+              Sign in to the site (for YouTube, a spare Google account is safest: cookies act like your login).
+            </li>
+            <li>
+              Open youtube.com (or instagram.com…), click the extension, and choose <strong>Export</strong>. It saves a cookies.txt file.
+            </li>
+            <li>
+              Press <strong>Upload .txt</strong> below and pick that file (or <strong>Paste Text</strong> with its contents). The status
+              changes to the number of cookies saved.
+            </li>
+            <li>If downloads get blocked again weeks later, the cookies expired: export and upload them again.</li>
+          </ol>
+        </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {(['youtube', 'gallery'] as const).map((kind) => {
-            const label = kind === 'youtube' ? 'YouTube Cookies (cookies.txt)' : 'Gallery Cookies (cookies.txt)';
+            const label = kind === 'youtube' ? 'YouTube' : 'Instagram / TikTok / X';
             const fieldKey = kind === 'youtube' ? 'cookies_youtube_path' : 'cookies_gallery_path';
             const st = cookieStatus?.[kind];
             const inputRef = kind === 'youtube' ? ytCookieInputRef : galleryCookieInputRef;
@@ -742,240 +764,127 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
             );
           })}
-          <label className="flex flex-col gap-1.5 text-xs font-medium">
-            <span>yt-dlp Extra Args</span>
-            <input
-              type="text"
-              value={settings.ytdlp_extra}
-              onChange={(e) => updateField('ytdlp_extra', e.target.value)}
-              className={`${inputClass} font-mono`}
-              style={inputStyle}
-            />
-          </label>
-          <label className="flex flex-col gap-1.5 text-xs font-medium">
-            <span>spotdl Extra Args</span>
-            <input
-              type="text"
-              value={settings.spotdl_extra}
-              onChange={(e) => updateField('spotdl_extra', e.target.value)}
-              className={`${inputClass} font-mono`}
-              style={inputStyle}
-            />
-          </label>
-          <label className="flex flex-col gap-1.5 text-xs font-medium">
-            <span>gallery-dl Extra Args</span>
-            <input
-              type="text"
-              value={settings.gallerydl_extra}
-              onChange={(e) => updateField('gallerydl_extra', e.target.value)}
-              className={`${inputClass} font-mono`}
-              style={inputStyle}
-            />
-          </label>
-          <label className="flex flex-col gap-1.5 text-xs font-medium">
-            <span>SMTP Host</span>
-            <input
-              type="text"
-              value={settings.smtp_host}
-              onChange={(e) => updateField('smtp_host', e.target.value)}
-              placeholder="smtp.gmail.com"
-              className={inputClass}
-              style={inputStyle}
-            />
-          </label>
-          <label className="flex flex-col gap-1.5 text-xs font-medium">
-            <span>SMTP Port</span>
-            <input
-              type="text"
-              value={settings.smtp_port}
-              onChange={(e) => updateField('smtp_port', e.target.value)}
-              placeholder="587"
-              className={`${inputClass} font-mono`}
-              style={inputStyle}
-            />
-          </label>
-          <label className="flex flex-col gap-1.5 text-xs font-medium">
-            <span>SMTP Username</span>
-            <input
-              type="text"
-              value={settings.smtp_user}
-              onChange={(e) => updateField('smtp_user', e.target.value)}
-              placeholder="you@gmail.com"
-              className={inputClass}
-              style={inputStyle}
-            />
-          </label>
-          <label className="flex flex-col gap-1.5 text-xs font-medium">
-            <span>SMTP Password / App Password</span>
-            <input
-              type="password"
-              value={settings.smtp_pass}
-              onChange={(e) => updateField('smtp_pass', e.target.value)}
-              placeholder="••••••••"
-              className={inputClass}
-              style={inputStyle}
-            />
-          </label>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t" style={{ borderColor: 'var(--mg-border)' }}>
-          <span className="text-xs" style={{ color: 'var(--mg-muted)' }}>
-            Save SMTP settings before testing outbound email delivery.
-          </span>
-          <button
-            type="button"
-            onClick={async () => {
-              try {
-                const res = await fetch('/api/settings/email/test', {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ to: settings.smtp_user }),
-                });
-                const data = await res.json();
-                if (!res.ok) onNotify('error', data.error || 'SMTP test failed');
-                else onNotify('success', data.message || 'SMTP test succeeded');
-              } catch {
-                onNotify('error', 'SMTP test request failed');
-              }
-            }}
-            className="px-3 py-1.5 rounded-md border text-xs font-medium whitespace-nowrap shrink-0"
-            style={{ borderColor: 'var(--mg-border)', color: 'var(--mg-text)' }}
-          >
-            Send Test Email
-          </button>
         </div>
       </section>
 
-      <section
-        className="p-5 rounded-xl border flex flex-col gap-4"
+      <details
+        className="p-5 rounded-xl border"
         style={{ backgroundColor: 'var(--mg-card)', borderColor: 'var(--mg-border)' }}
       >
-        <h2 className="font-display text-sm font-semibold border-b pb-2.5" style={{ borderColor: 'var(--mg-border)' }}>
-          Webhooks, Stale Jobs &amp; Scheduled Duplicate Cleanup
-        </h2>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <label className="sm:col-span-2 flex flex-col gap-1.5 text-xs font-medium">
-            <span>Webhook URL (Discord, Slack, ntfy, or Custom JSON)</span>
-            <input
-              type="url"
-              value={settings.webhook_url || ''}
-              onChange={(e) => updateField('webhook_url', e.target.value)}
-              placeholder="https://discord.com/api/webhooks/..."
-              className={`${inputClass} font-mono`}
-              style={inputStyle}
-            />
-          </label>
-          <label className="flex flex-col gap-1.5 text-xs font-medium">
-            <span>Stale Download Timeout (mins)</span>
-            <input
-              type="number"
-              min={5}
-              max={1440}
-              value={settings.stale_timeout_minutes ?? 120}
-              onChange={(e) =>
-                updateField('stale_timeout_minutes', Math.max(5, Math.min(1440, Number(e.target.value) || 120)))
-              }
-              className={`${inputClass} font-mono tabular-nums`}
-              style={inputStyle}
-            />
-          </label>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-          <span className="text-xs" style={{ color: 'var(--mg-muted)' }}>
-            Fires on download completion or failure. Active downloads hung longer than the timeout are killed automatically.
-          </span>
-          <button
-            type="button"
-            disabled={testingWebhook || !String(settings.webhook_url || '').trim()}
-            onClick={async () => {
-              setTestingWebhook(true);
-              try {
-                const res = await fetch('/api/webhook/test', {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ webhook_url: settings.webhook_url }),
-                });
-                const data = await res.json().catch(() => ({}));
-                if (!res.ok) onNotify('error', data.error || 'Webhook test failed');
-                else onNotify('success', data.message || 'Webhook test delivered.');
-              } catch {
-                onNotify('error', 'Failed to send test webhook.');
-              } finally {
-                setTestingWebhook(false);
-              }
-            }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-xs font-medium whitespace-nowrap shrink-0 disabled:opacity-50"
-            style={{ borderColor: 'var(--mg-border)', color: 'var(--mg-text)' }}
-          >
-            <Send className="w-3.5 h-3.5" />
-            <span>{testingWebhook ? 'Testing...' : 'Test Webhook'}</span>
-          </button>
-        </div>
-
-        <div className="pt-3 border-t flex flex-col gap-3" style={{ borderColor: 'var(--mg-border)' }}>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
-            <label className="flex flex-col gap-1.5 text-xs font-medium">
-              <span>Automated Duplicate Cleanup (SHA-256)</span>
-              <select
-                value={settings.auto_dedup_schedule || 'off'}
-                onChange={(e) =>
-                  updateField('auto_dedup_schedule', e.target.value as 'off' | 'daily' | 'weekly')
-                }
-                className={inputClass}
+        <summary className="font-display text-sm font-semibold cursor-pointer select-none">
+          Advanced (optional)
+        </summary>
+        <div className="flex flex-col gap-4 mt-4">
+          <p className="text-xs" style={{ color: 'var(--mg-muted)' }}>
+            The defaults work; change these only if you need to.
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <label className="sm:col-span-2 flex flex-col gap-1.5 text-xs font-medium">
+              <span>Discord / ntfy webhook (message when a download finishes or fails)</span>
+              <input
+                type="url"
+                value={settings.webhook_url || ''}
+                onChange={(e) => updateField('webhook_url', e.target.value)}
+                placeholder="https://discord.com/api/webhooks/..."
+                className={`${inputClass} font-mono`}
                 style={inputStyle}
-              >
-                <option value="off">Off (Manual Deduplication Only)</option>
-                <option value="daily">Daily (Every 24 Hours)</option>
-                <option value="weekly">Weekly (Every 7 Days)</option>
-              </select>
+              />
+              <span className="font-normal" style={{ color: 'var(--mg-muted)' }}>
+                Discord: Server Settings → Integrations → Webhooks → New Webhook → Copy Webhook URL, paste it here, Save, then Test.
+              </span>
             </label>
-            <div className="flex justify-start sm:justify-end">
-              <button
-                type="button"
-                disabled={runningAutoDedup}
-                onClick={async () => {
-                  setRunningAutoDedup(true);
-                  try {
-                    const res = await fetch('/api/deduplicate/run-scheduled', { method: 'POST' });
-                    const data = await res.json().catch(() => ({}));
-                    if (!res.ok) {
-                      onNotify('error', data.error || 'Failed to run cleanup');
-                      return;
-                    }
-                    if (data.settings) setSettings(data.settings);
-                    onNotify('success', data.summary || 'Duplicate cleanup completed.');
-                    onStorageRefresh();
-                  } catch {
-                    onNotify('error', 'Failed to run scheduled duplicate cleanup.');
-                  } finally {
-                    setRunningAutoDedup(false);
-                  }
-                }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border text-xs font-medium whitespace-nowrap shrink-0 disabled:opacity-50"
-                style={{ borderColor: 'var(--mg-border)', color: 'var(--mg-text)' }}
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${runningAutoDedup ? 'animate-spin' : ''}`} />
-                <span>{runningAutoDedup ? 'Scanning Libraries...' : 'Run All Libraries Now'}</span>
-              </button>
-            </div>
+            <label className="flex flex-col gap-1.5 text-xs font-medium">
+              <span>Stop a stuck download after (minutes)</span>
+              <input
+                type="number"
+                min={5}
+                max={1440}
+                value={settings.stale_timeout_minutes ?? 120}
+                onChange={(e) =>
+                  updateField('stale_timeout_minutes', Math.max(5, Math.min(1440, Number(e.target.value) || 120)))
+                }
+                className={`${inputClass} font-mono tabular-nums`}
+                style={inputStyle}
+              />
+            </label>
           </div>
-          <div className="text-xs" style={{ color: 'var(--mg-muted)' }}>
-            {settings.auto_dedup_last_run
-              ? `Last run (${new Date(settings.auto_dedup_last_run).toLocaleString()}): ${settings.auto_dedup_last_summary || 'Completed'}`
-              : 'No automated cleanup pass has run yet. Keeps the largest copy of exact byte duplicates and moves extras to duplicates_trash.'}
+          <div className="flex justify-end">
+            <button
+              type="button"
+              disabled={testingWebhook || !String(settings.webhook_url || '').trim()}
+              onClick={async () => {
+                setTestingWebhook(true);
+                try {
+                  const res = await fetch('/api/webhook/test', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ webhook_url: settings.webhook_url }),
+                  });
+                  const data = await res.json().catch(() => ({}));
+                  if (!res.ok) onNotify('error', data.error || 'Webhook test failed');
+                  else onNotify('success', data.message || 'Webhook test delivered.');
+                } catch {
+                  onNotify('error', 'Failed to send test webhook.');
+                } finally {
+                  setTestingWebhook(false);
+                }
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-xs font-medium whitespace-nowrap shrink-0 disabled:opacity-50"
+              style={{ borderColor: 'var(--mg-border)', color: 'var(--mg-text)' }}
+            >
+              <Send className="w-3.5 h-3.5" />
+              <span>{testingWebhook ? 'Testing...' : 'Test Webhook'}</span>
+            </button>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-3 border-t" style={{ borderColor: 'var(--mg-border)' }}>
+            {(
+              [
+                ['ytdlp_extra', 'Extra yt-dlp options'],
+                ['spotdl_extra', 'Extra spotdl options'],
+                ['gallerydl_extra', 'Extra gallery-dl options'],
+              ] as const
+            ).map(([key, label]) => (
+              <label key={key} className="flex flex-col gap-1.5 text-xs font-medium">
+                <span>{label}</span>
+                <input
+                  type="text"
+                  value={settings[key]}
+                  onChange={(e) => updateField(key, e.target.value)}
+                  className={`${inputClass} font-mono`}
+                  style={inputStyle}
+                />
+              </label>
+            ))}
           </div>
         </div>
-      </section>
+      </details>
 
       <section
         className="p-5 rounded-xl border flex flex-col gap-4"
         style={{ backgroundColor: 'var(--mg-card)', borderColor: 'var(--mg-border)' }}
       >
         <h2 className="font-display text-sm font-semibold border-b pb-2.5" style={{ borderColor: 'var(--mg-border)' }}>
-          PWA App &amp; Push Notifications
+          Phone App &amp; Alerts
         </h2>
+        <div className="text-xs flex flex-col gap-1.5" style={{ color: 'var(--mg-muted)' }}>
+          <p>Get a notification on your phone when a download finishes or fails, and open MediaGrabber like an app.</p>
+          <ol className="list-decimal pl-5 flex flex-col gap-0.5">
+            <li>
+              On your phone, open MediaGrabber through its <strong>https://</strong> Tailscale address (alerts need HTTPS; the plain
+              http://LAN address won&apos;t work).
+            </li>
+            <li>
+              Install it: Android Chrome → menu → <strong>Install app</strong>; iPhone Safari → Share → <strong>Add to Home Screen</strong>{' '}
+              (on iPhone, alerts only work from the installed app).
+            </li>
+            <li>
+              Open the installed app, come to this page, and press <strong>Enable Alerts</strong>, then allow notifications.
+            </li>
+            <li>
+              Press <strong>Send Test</strong>. Repeat on each phone or computer that should get alerts.
+            </li>
+          </ol>
+        </div>
 
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex flex-col gap-1">
