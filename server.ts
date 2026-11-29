@@ -531,6 +531,10 @@ function buildToolEnv(extra?: Record<string, string>): NodeJS.ProcessEnv {
     return {
       ...process.env,
       PATH: mergedPath,
+      // Python tools (yt-dlp, spotdl, gallery-dl) otherwise print in the console code
+      // page, which garbles names like "Sigur Rós" in their output.
+      PYTHONUTF8: '1',
+      PYTHONIOENCODING: 'utf-8',
       ...(extra || {}),
     };
   }

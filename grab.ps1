@@ -8,6 +8,14 @@ param(
 
 $ErrorActionPreference = "Continue"
 
+# Talk UTF-8 with MediaGrabber and with the Python tools. Without this, output goes out in
+# the console code page and names like "Sigur Rós" or "Bláþráður" reach the server garbled
+# ("R?s", "Bl?_r?dur"), so the saved file path is wrong.
+[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+$OutputEncoding = [Console]::OutputEncoding
+$env:PYTHONUTF8 = "1"
+$env:PYTHONIOENCODING = "utf-8"
+
 if (-not $Url) {
     Write-Output "[$(Get-Date -Format 'HH:mm:ss')] No URL provided."
     exit 1
@@ -120,14 +128,15 @@ if ($Engine -eq "SPOTIFY") {
         exit 1
     }
     # spotdl calls the extension {output-ext}; a plain {ext} would end up in the file name.
-    $OutTemplate = Join-Path $MusicDir (($MusicTemplate -replace '\{ext\}', '{output-ext}') -replace '/', '\')
+    # Download into this job's own temp folder, then move into the library (below), so the
+    # job reports exactly the files it downloaded even when several jobs run at once.
+    $OutTemplate = Join-Path $TempDir (($MusicTemplate -replace '\{ext\}', '{output-ext}') -replace '/', '\')
     $ArgsList = @($CleanUrl, "--output", $OutTemplate, "--format", $AudioFormat, "--simple-tui", "--max-retries", "5")
     if ($AudioFormat -eq "mp3") { $ArgsList += @("--bitrate", $AudioBitrate) }
     if ($GenerateLrc) { $ArgsList += "--generate-lrc" }
     if ($env:GRAB_EXTRA_SPOTIFY) { $ArgsList += ($env:GRAB_EXTRA_SPOTIFY -split '\s+' | Where-Object { $_ }) }
 
     Write-GrabLog "Running spotdl..."
-    $SpotifyStart = (Get-Date).AddSeconds(-5)
     & $SpotDl @ArgsList 2>&1 | ForEach-Object {
         $line = "$_"
         Write-Output $line
@@ -140,18 +149,43 @@ if ($Engine -eq "SPOTIFY") {
         }
     }
     $ExitCode = $LASTEXITCODE
-    # spotdl may build files elsewhere and move them in; make sure each new file
-    # takes the library folder's permissions.
-    Get-ChildItem -Path $MusicDir -Recurse -File -ErrorAction SilentlyContinue |
-        Where-Object { $_.LastWriteTime -ge $SpotifyStart } |
-        ForEach-Object { Reset-InheritedAcl $_.FullName }
-    if ($ExitCode -eq 0) {
-        $Latest = Get-ChildItem -Path $MusicDir -Recurse -File -Include *.mp3,*.flac,*.m4a,*.opus -ErrorAction SilentlyContinue |
-            Sort-Object LastWriteTime -Descending | Select-Object -First 1
-        if ($Latest) {
-            Write-GrabLog "FINAL_FILE: $($Latest.FullName)"
+
+    # Move what this job downloaded from its temp folder into the library, keeping the
+    # Artist\Album\... folders from the template. A track already in the library is kept
+    # as it is (never overwritten) and reported as the job's file.
+    $TempFull = (Resolve-Path -LiteralPath $TempDir).Path.TrimEnd('\')
+    $SpMoved = 0
+    $SpFailed = 0
+    $SpFiles = @(Get-ChildItem -LiteralPath $TempDir -Recurse -File -ErrorAction SilentlyContinue |
+        Where-Object { @(".mp3", ".flac", ".m4a", ".opus", ".ogg", ".wav", ".lrc") -contains $_.Extension.ToLowerInvariant() } |
+        Sort-Object LastWriteTime)
+    foreach ($SpFile in $SpFiles) {
+        try {
+            $Rel = $SpFile.FullName.Substring($TempFull.Length).TrimStart('\')
+            $Dest = Join-Path $MusicDir $Rel
+            $IsAudio = $SpFile.Extension.ToLowerInvariant() -ne ".lrc"
+            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Dest) | Out-Null
+            if (Test-Path -LiteralPath $Dest) {
+                Remove-Item -LiteralPath $SpFile.FullName -Force
+                if ($IsAudio) { Write-GrabLog "Already in your library, kept: $Dest" }
+            } else {
+                Move-Item -LiteralPath $SpFile.FullName -Destination $Dest -ErrorAction Stop
+                Reset-InheritedAcl $Dest
+            }
+            if ($IsAudio) {
+                $SpMoved++
+                Write-GrabLog "FINAL_FILE: $Dest"
+            }
+        } catch {
+            $SpFailed++
+            Write-GrabLog "ERROR: could not move $($SpFile.Name) to the library: $($_.Exception.Message)"
         }
     }
+    if ($SpFailed -gt 0) {
+        Write-GrabLog "MOVE_FAILED: $SpFailed file(s) were left in $TempDir"
+        exit 1
+    }
+    if ($SpMoved -gt 0) { exit 0 }
     exit $ExitCode
 }
 
