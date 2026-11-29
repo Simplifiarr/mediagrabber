@@ -90,6 +90,8 @@ $AudioBitrate = if ($env:GRAB_AUDIO_BITRATE) { $env:GRAB_AUDIO_BITRATE } else { 
 $Container = if ($env:GRAB_CONTAINER) { $env:GRAB_CONTAINER } else { "mp4" }
 $GenerateLrc = ($env:GRAB_GENERATE_LRC -eq "true")
 $AudioOnly = ($env:GRAB_AUDIO_ONLY -eq "true") -or ($Engine -eq "YT MUSIC")
+# Library tag chosen in MediaGrabber (movies, tv, youtube, music_videos, music, audiobooks, podcasts).
+$Tag = if ($env:GRAB_TAG) { $env:GRAB_TAG.ToLowerInvariant() } else { "" }
 $EmbedSubs = ($env:GRAB_EMBED_SUBS -eq "true")
 $SponsorBlock = ($env:GRAB_SPONSORBLOCK -eq "true")
 $AllowPlaylist = ($env:GRAB_PLAYLIST -eq "true")
@@ -217,7 +219,7 @@ if ($EmbedSubs -and (-not $AudioOnly)) { $ArgsList += @("--write-subs", "--write
 if ($SponsorBlock) { $ArgsList += @("--sponsorblock-remove", "sponsor") }
 
 if ($AudioOnly) {
-    $ArgsList += Get-MusicTagArgs
+    $ArgsList += Get-AudioTagArgs $Tag
     $ArgsList += @("--extract-audio", "--audio-format", $AudioFormat, "--audio-quality", "0", "-o", $YtRelOut)
 } else {
     $ArgsList += @("-f", "bv*[height<=$VideoRes]+ba/b[height<=$VideoRes]/b", "--merge-output-format", $Container, "-o", $YtRelOut)
@@ -248,19 +250,23 @@ foreach ($MediaFile in $MediaFiles) {
         $BaseDestRoot = if ($AudioOnly) { $MusicDir } else { $YtDir }
         $TempFull = (Resolve-Path $TempDir).Path.TrimEnd('\')
         $ParentFull = $MediaParent.TrimEnd('\')
-        $JellyfinLayout = $false
+        $Layout = ""
         if ($ParentFull.Length -gt $TempFull.Length) {
             # A custom naming template with sub-folders decides the layout.
             $RelSub = $ParentFull.Substring($TempFull.Length).TrimStart('\')
             $FinalDir = Join-Path $BaseDestRoot $RelSub
         } elseif ($FolderStructure -eq "flat") {
             $FinalDir = $BaseDestRoot
-        } elseif ($AudioOnly) {
-            $FinalDir = Get-MusicFolder $InfoObj $BaseDestRoot
-            $JellyfinLayout = $true
         } else {
-            $FinalDir = Get-VideoFolder $InfoObj $BaseDestRoot
-            $JellyfinLayout = $true
+            $Layout = Get-TagLayout $Tag $AudioOnly
+            $FinalDir = switch ($Layout) {
+                "movie"      { Get-MovieFolder $InfoObj $BaseDestRoot }
+                "musicvideo" { Get-MusicVideoFolder $InfoObj $BaseDestRoot }
+                "album"      { Get-MusicFolder $InfoObj $BaseDestRoot }
+                "audiobook"  { Get-AudiobookFolder $InfoObj $BaseDestRoot }
+                "podcast"    { Get-PodcastFolder $InfoObj $BaseDestRoot }
+                default      { Get-VideoFolder $InfoObj $BaseDestRoot }
+            }
         }
         New-Item -ItemType Directory -Force -Path $FinalDir | Out-Null
 
@@ -272,11 +278,14 @@ foreach ($MediaFile in $MediaFiles) {
         foreach ($ext in @(".jpg", ".webp", ".jpeg", ".png")) {
             $ThumbPath = Join-Path $MediaParent "$BaseName$ext"
             if (-not (Test-Path -LiteralPath $ThumbPath)) { continue }
-            if ($JellyfinLayout -and $AudioOnly) {
-                # Cover art is embedded in the file; keep one cover.jpg per album folder.
+            if ($Layout -in @("album", "audiobook", "podcast")) {
+                # Cover art is embedded in the file; keep one cover image per folder.
                 $DestThumb = Join-Path $FinalDir "cover$ext"
                 if (Test-Path -LiteralPath $DestThumb) { Remove-Item -LiteralPath $ThumbPath -Force; continue }
-            } elseif ($JellyfinLayout) {
+            } elseif ($Layout -eq "movie") {
+                $DestThumb = Join-Path $FinalDir "poster$ext"
+                if (Test-Path -LiteralPath $DestThumb) { $DestThumb = Join-Path $FinalDir "$BaseName-thumb$ext" }
+            } elseif ($Layout) {
                 $DestThumb = Join-Path $FinalDir "$BaseName-thumb$ext"
             } else {
                 $DestThumb = Join-Path $FinalDir "$BaseName$ext"
@@ -290,9 +299,16 @@ foreach ($MediaFile in $MediaFiles) {
             Move-Item -Force -LiteralPath $InfoPath -Destination $DestInfo
             Reset-InheritedAcl $DestInfo
         }
-        if ($JellyfinLayout -and -not $AudioOnly -and $InfoObj) {
-            Write-EpisodeNfo $InfoObj (Join-Path $FinalDir "$BaseName.nfo")
-            Write-ShowMetadata $InfoObj (Split-Path -Parent $FinalDir) $YtDlp | ForEach-Object { Write-GrabLog "$_" }
+        if ($InfoObj) {
+            $NfoPath = Join-Path $FinalDir "$BaseName.nfo"
+            switch ($Layout) {
+                "episode" {
+                    Write-EpisodeNfo $InfoObj $NfoPath
+                    Write-ShowMetadata $InfoObj (Split-Path -Parent $FinalDir) $YtDlp | ForEach-Object { Write-GrabLog "$_" }
+                }
+                "movie"      { Write-MovieNfo $InfoObj $NfoPath }
+                "musicvideo" { Write-MusicVideoNfo $InfoObj $NfoPath }
+            }
         }
         # FINAL_FILE last so the server's thumbnail/info lookups find the moved files.
         Write-GrabLog "FINAL_FILE: $DestMedia"

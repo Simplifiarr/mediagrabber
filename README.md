@@ -11,6 +11,7 @@ This repository (`Simplifiarr/mediagrabber`) is a fork of [ai-mayhemyt/mediagrab
 What the fork changes:
 - **Home page with feeds:** follow YouTube channels and Spotify playlists or artists, see new items, and turn on Auto-grab per feed. A "Grab a link" box sits on top.
 - **Jellyfin-ready files:** videos are saved as `Channel\Season <Year>\` with `.nfo` files, thumbnails and channel art (use a *Shows* library). Music is saved as `Artist\Album\` with tags and cover art embedded (use a *Music* library). `deploy/jellyfin-backfill.ps1` converts older downloads.
+- **Library folders and tags:** Settings > Library folders lists drives with a folder per tag (YouTube, Movies, TV, Music Videos, Music, Audiobooks, Podcasts), laid out like Simplifiarr's drive profiles, with an *Import from Simplifiarr* button. Every grab and every feed picks a tag; the tag decides the folder (its default drive, or one you pick), the format (video or audio) and the Jellyfin layout.
 - **Download fixes:** every playlist item is moved to the library, a file left in temp counts as failed instead of done, YouTube requests are paced, moved files take the library folder's permissions (Windows), and Spotify file names no longer end in `.{ext}.mp3`.
 
 Updating a git checkout of the fork: use *Utilities > Version Manager > Install*, or `git pull` on the `mediagrabber` branch and rebuild (`npm run build && npm run build:server`). Spotify artist feeds need a free Client ID/Secret from developer.spotify.com (entered on the Home page); playlists need nothing.

@@ -8,6 +8,8 @@
 #                                        \<Title>-thumb.jpg  episode thumbnail
 #   <YouTube dir>\<Channel>\tvshow.nfo, poster.jpg, fanart.jpg
 #
+# Other library tags (Movies, Music Videos, Audiobooks, Podcasts): see Get-TagLayout below.
+#
 # Music (Jellyfin library type "Music"):
 #   <Music dir>\<Artist>\<Album>\<Title>.mp3   tags and cover art embedded
 #   <Music dir>\<Artist>\<Album>\cover.jpg
@@ -190,4 +192,127 @@ function Get-MusicTagArgs {
         "--parse-metadata", "%(album,track,title)s:%(album)s",
         "--parse-metadata", "%(track,title)s:%(track)s"
     )
+}
+
+# ---------- Layouts per library tag ----------
+# Tag (chosen in MediaGrabber)  -> Layout     -> Jellyfin library type
+#   youtube, tv                 -> episode    -> Shows:   <Show>\Season <Year>\<Title>.mp4 + .nfo
+#   movies                      -> movie      -> Movies:  <Title (Year)>\<file> + .nfo, poster
+#   music_videos                -> musicvideo -> Music Videos: <Artist>\<Title>.mp4 + .nfo
+#   music                       -> album      -> Music:   <Artist>\<Album>\<Title>.mp3
+#   audiobooks                  -> audiobook  -> Books:   <Author>\<Title>\<Title>.mp3
+#   podcasts                    -> podcast    -> Music/Books: <Show>\<Title>.mp3
+function Get-TagLayout {
+    param([string]$Tag, [bool]$AudioOnly)
+    switch ($Tag) {
+        "movies"       { return "movie" }
+        "music_videos" { return "musicvideo" }
+        "music"        { return "album" }
+        "audiobooks"   { return "audiobook" }
+        "podcasts"     { return "podcast" }
+        "youtube"      { return "episode" }
+        "tv"           { return "episode" }
+    }
+    # No tag (older callers): audio goes to music, video to shows.
+    if ($AudioOnly) { return "album" }
+    return "episode"
+}
+
+function Get-CleanTitle {
+    param($Info)
+    $title = Get-FirstValue $Info @("track", "title", "fulltitle")
+    if (-not $title) { $title = "Untitled" }
+    return $title
+}
+
+function Get-MovieFolder {
+    param($Info, [string]$BaseDir)
+    $year = (Get-UploadDate $Info).ToString("yyyy")
+    $name = ConvertTo-SafeName "$(Get-CleanTitle $Info) ($year)" "Untitled ($year)"
+    return Join-Path $BaseDir $name
+}
+
+function Write-MovieNfo {
+    param($Info, [string]$NfoPath)
+    $date = Get-UploadDate $Info
+    $runtime = if ($Info.duration) { [int][Math]::Ceiling([double]$Info.duration / 60) } else { 0 }
+    $lines = @(
+        '<?xml version="1.0" encoding="utf-8" standalone="yes"?>',
+        '<movie>',
+        "  <title>$(ConvertTo-XmlText (Get-CleanTitle $Info))</title>",
+        "  <plot>$(ConvertTo-XmlText ([string]$Info.description))</plot>",
+        "  <year>$($date.ToString('yyyy'))</year>",
+        "  <premiered>$($date.ToString('yyyy-MM-dd'))</premiered>",
+        "  <studio>$(ConvertTo-XmlText (Get-ChannelName $Info))</studio>"
+    )
+    if ($runtime -gt 0) { $lines += "  <runtime>$runtime</runtime>" }
+    if ($Info.id) { $lines += "  <uniqueid type=`"youtube`" default=`"true`">$(ConvertTo-XmlText ([string]$Info.id))</uniqueid>" }
+    $lines += '</movie>'
+    [System.IO.File]::WriteAllLines($NfoPath, $lines, (New-Object System.Text.UTF8Encoding($false)))
+}
+
+function Get-MusicVideoFolder {
+    param($Info, [string]$BaseDir)
+    $artist = ConvertTo-SafeName (Get-MusicArtist $Info) "Unknown Artist"
+    return Join-Path $BaseDir $artist
+}
+
+function Write-MusicVideoNfo {
+    param($Info, [string]$NfoPath)
+    $date = Get-UploadDate $Info
+    $lines = @(
+        '<?xml version="1.0" encoding="utf-8" standalone="yes"?>',
+        '<musicvideo>',
+        "  <title>$(ConvertTo-XmlText (Get-CleanTitle $Info))</title>",
+        "  <artist>$(ConvertTo-XmlText (Get-MusicArtist $Info))</artist>"
+    )
+    $album = Get-FirstValue $Info @("album")
+    if ($album) { $lines += "  <album>$(ConvertTo-XmlText $album)</album>" }
+    $lines += @(
+        "  <year>$($date.ToString('yyyy'))</year>",
+        "  <premiered>$($date.ToString('yyyy-MM-dd'))</premiered>",
+        "  <plot>$(ConvertTo-XmlText ([string]$Info.description))</plot>"
+    )
+    if ($Info.id) { $lines += "  <uniqueid type=`"youtube`" default=`"true`">$(ConvertTo-XmlText ([string]$Info.id))</uniqueid>" }
+    $lines += '</musicvideo>'
+    [System.IO.File]::WriteAllLines($NfoPath, $lines, (New-Object System.Text.UTF8Encoding($false)))
+}
+
+function Get-AudiobookFolder {
+    param($Info, [string]$BaseDir)
+    $author = ConvertTo-SafeName ((Get-ChannelName $Info) -replace '\s+-\s+Topic$', '') "Unknown Author"
+    $title = ConvertTo-SafeName (Get-CleanTitle $Info) "Untitled"
+    return Join-Path (Join-Path $BaseDir $author) $title
+}
+
+function Get-PodcastFolder {
+    param($Info, [string]$BaseDir)
+    $show = ConvertTo-SafeName ((Get-ChannelName $Info) -replace '\s+-\s+Topic$', '') "Unknown Show"
+    return Join-Path $BaseDir $show
+}
+
+# yt-dlp metadata arguments per audio tag, so the embedded tags match the folder layout.
+function Get-AudioTagArgs {
+    param([string]$Tag)
+    switch ($Tag) {
+        "audiobooks" {
+            return @(
+                "--replace-in-metadata", "channel,uploader", "\s+-\s+Topic$", "",
+                "--parse-metadata", "%(channel,uploader)s:%(artist)s",
+                "--parse-metadata", "%(channel,uploader)s:%(album_artist)s",
+                "--parse-metadata", "%(title)s:%(album)s",
+                "--parse-metadata", "%(title&Audiobook)s:%(genre)s"
+            )
+        }
+        "podcasts" {
+            return @(
+                "--replace-in-metadata", "channel,uploader", "\s+-\s+Topic$", "",
+                "--parse-metadata", "%(channel,uploader)s:%(artist)s",
+                "--parse-metadata", "%(channel,uploader)s:%(album_artist)s",
+                "--parse-metadata", "%(channel,uploader)s:%(album)s",
+                "--parse-metadata", "%(title&Podcast)s:%(genre)s"
+            )
+        }
+        default { return Get-MusicTagArgs }
+    }
 }

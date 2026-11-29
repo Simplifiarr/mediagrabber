@@ -236,6 +236,108 @@ function resolveJobBaseDir(engine: string, settings: any): string {
   return isSafeLibraryBasePath(settings?.yt_base_path) || YT_DIR;
 }
 
+// ---- Libraries: drives and tags ----
+// Laid out like Simplifiarr's drive profiles: each drive has one library folder per
+// media type ("tag"), and each tag has a default drive. A download's tag decides its
+// folder, its format (video or audio) and the layout grab.ps1 uses for Jellyfin.
+type LibraryTag = 'movies' | 'tv' | 'youtube' | 'music_videos' | 'music' | 'audiobooks' | 'podcasts';
+const LIBRARY_TAGS: { id: LibraryTag; label: string; mode: 'video' | 'audio' }[] = [
+  { id: 'youtube', label: 'YouTube', mode: 'video' },
+  { id: 'movies', label: 'Movies', mode: 'video' },
+  { id: 'tv', label: 'TV', mode: 'video' },
+  { id: 'music_videos', label: 'Music Videos', mode: 'video' },
+  { id: 'music', label: 'Music', mode: 'audio' },
+  { id: 'audiobooks', label: 'Audiobooks', mode: 'audio' },
+  { id: 'podcasts', label: 'Podcasts', mode: 'audio' },
+];
+interface LibraryDrive {
+  name: string;
+  root: string;
+  enabled: boolean;
+  paths: Partial<Record<LibraryTag, string>>;
+}
+interface LibraryConfig {
+  drives: LibraryDrive[];
+  defaults: Partial<Record<LibraryTag, string>>;
+  migrated: boolean;
+}
+
+function isLibraryTag(value: unknown): value is LibraryTag {
+  return typeof value === 'string' && LIBRARY_TAGS.some((t) => t.id === value);
+}
+
+function libraryTagMode(tag: LibraryTag): 'video' | 'audio' {
+  return LIBRARY_TAGS.find((t) => t.id === tag)?.mode || 'video';
+}
+
+function getLibraryConfig(settings?: any): LibraryConfig {
+  const s = settings || readJson<any>(SETTINGS_FILE, {});
+  if (Array.isArray(s.library_drives) && s.library_drives.length > 0) {
+    return {
+      drives: s.library_drives as LibraryDrive[],
+      defaults: (s.library_tag_defaults || {}) as LibraryConfig['defaults'],
+      migrated: false,
+    };
+  }
+  // First run: keep using the existing YouTube and music folders until drives are set up.
+  const drive: LibraryDrive = {
+    name: 'Current folders',
+    root: '',
+    enabled: true,
+    paths: {
+      youtube: isSafeLibraryBasePath(s.yt_base_path) || YT_DIR,
+      music: isSafeLibraryBasePath(s.music_base_path) || MUSIC_DIR,
+    },
+  };
+  return { drives: [drive], defaults: { youtube: drive.name, music: drive.name }, migrated: true };
+}
+
+// Older jobs and feeds have only a mode: video went to the YouTube folder, audio to music.
+function defaultTagFor(mode: 'video' | 'audio', engine?: string): LibraryTag {
+  if (engine === 'SPOTIFY' || mode === 'audio') return 'music';
+  return 'youtube';
+}
+
+function resolveTagDestination(
+  tag: LibraryTag,
+  driveName: string | undefined,
+  settings?: any
+): { dir: string; drive: string; tag: LibraryTag } {
+  const cfg = getLibraryConfig(settings);
+  const label = LIBRARY_TAGS.find((t) => t.id === tag)?.label || tag;
+  const enabled = cfg.drives.filter((d) => d.enabled !== false);
+  const wanted = driveName || cfg.defaults[tag];
+  let drive = wanted ? enabled.find((d) => d.name === wanted) : undefined;
+  // No default yet: use the only drive that has a folder for this tag.
+  if (!drive && !wanted) {
+    const withPath = enabled.filter((d) => String(d.paths?.[tag] || '').trim());
+    if (withPath.length === 1) drive = withPath[0];
+  }
+  if (!drive) {
+    throw new Error(
+      wanted
+        ? `Drive "${wanted}" is not set up or is turned off (Settings > Library folders).`
+        : `Pick a default drive for ${label} in Settings > Library folders.`
+    );
+  }
+  const dir = isSafeLibraryBasePath(drive.paths?.[tag]);
+  if (!dir) {
+    throw new Error(`No ${label} folder is set for ${drive.name} (Settings > Library folders).`);
+  }
+  return { dir, drive: drive.name, tag };
+}
+
+function allLibraryFolders(settings?: any): string[] {
+  const out: string[] = [];
+  for (const d of getLibraryConfig(settings).drives) {
+    for (const p of Object.values(d.paths || {})) {
+      const safe = isSafeLibraryBasePath(p);
+      if (safe) out.push(safe);
+    }
+  }
+  return out;
+}
+
 function getAllowedLibraryRoots(settings?: any): string[] {
   const s = settings || readJson<any>(SETTINGS_FILE, {});
   const candidates = [
@@ -244,6 +346,7 @@ function getAllowedLibraryRoots(settings?: any): string[] {
     isSafeLibraryBasePath(s?.yt_base_path) || YT_DIR,
     isSafeLibraryBasePath(s?.music_base_path) || MUSIC_DIR,
     isSafeLibraryBasePath(s?.gallery_base_path) || GALLERY_DIR,
+    ...allLibraryFolders(s),
   ];
   return Array.from(new Set(candidates.map((p) => path.resolve(p))));
 }
@@ -1269,6 +1372,9 @@ interface YoutubeFeedChannel {
   addedAt: string;
   auto_download?: boolean;
   auto_mode?: 'video' | 'audio';
+  // Library tag and drive for this channel's downloads (default: from auto_mode).
+  tag?: LibraryTag;
+  drive?: string;
   auto_since?: string;
   last_checked_at?: string;
 }
@@ -1488,6 +1594,9 @@ interface JobRecord {
   title?: string;
   uploader?: string;
   mode: 'video' | 'audio';
+  // Library tag (movies, tv, music...) and drive; decide the destination folder.
+  tag?: LibraryTag;
+  drive?: string;
   options?: JobOptions;
   engine: 'YOUTUBE' | 'YT MUSIC' | 'SPOTIFY' | 'GALLERY';
   status: 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
@@ -1835,9 +1944,19 @@ async function startServer() {
         return;
       }
 
-      const ytDir = isSafeLibraryBasePath(settings.yt_base_path) || YT_DIR;
-      const musicDir = isSafeLibraryBasePath(settings.music_base_path) || MUSIC_DIR;
       const galleryDir = isSafeLibraryBasePath(settings.gallery_base_path) || GALLERY_DIR;
+      // The job's tag (and drive) decide the library folder.
+      let destination: { dir: string; drive: string; tag: LibraryTag };
+      try {
+        destination = resolveTagDestination(job.tag || defaultTagFor(job.mode, job.engine), job.drive, settings);
+      } catch (err: any) {
+        job.status = 'failed';
+        appendJobLog(job, `[mediagrabber] ${err?.message || err}`);
+        notifyJobStatus(job);
+        return;
+      }
+      const ytDir = destination.dir;
+      const musicDir = destination.dir;
 
       const grabCmd = resolveGrabCommand();
       const ytdlpBin = resolveExecutable('yt-dlp');
@@ -1868,6 +1987,7 @@ async function startServer() {
           GRAB_YT_DIR: ytDir,
           GRAB_MUSIC_DIR: musicDir,
           GRAB_GALLERY_DIR: galleryDir,
+          GRAB_TAG: destination.tag,
           GRAB_COOKIES_YOUTUBE: String(settings.cookies_youtube_path || ''),
           GRAB_COOKIES_GALLERY: String(settings.cookies_gallery_path || ''),
           GRAB_VIDEO_RES: String(settings.video_res || '1080'),
@@ -1890,7 +2010,7 @@ async function startServer() {
         });
 
         const launchArgs = [...grabCmd.prefixArgs, job.url];
-        appendJobLog(job, `[mediagrabber] Launching ${grabCmd.scriptPath} (${job.mode}${rateLimit ? `, limit ${rateLimit}` : ''})`);
+        appendJobLog(job, `[mediagrabber] Launching ${grabCmd.scriptPath} (${destination.tag} on ${destination.drive}: ${destination.dir}, ${job.mode}${rateLimit ? `, limit ${rateLimit}` : ''})`);
         let lastProgress = 2;
         let detectedEngine: string = job.engine;
         let galleryDownloadStarted = false;
@@ -2055,7 +2175,7 @@ async function startServer() {
       job.engine === 'SPOTIFY' ? spotdlBin : job.engine === 'GALLERY' ? gallerydlBin || ytdlpBin : ytdlpBin;
 
     if (directTool) {
-      const targetRoot = resolveJobBaseDir(job.engine, settings);
+      const targetRoot = job.engine === 'GALLERY' ? resolveJobBaseDir(job.engine, settings) : destination.dir;
       const safeUploader = sanitizeSegment(meta.uploader, 'Unknown');
       const year = String(new Date().getFullYear());
       const outDir = folderStructure === 'flat' ? targetRoot : path.join(targetRoot, safeUploader, year);
@@ -2476,7 +2596,9 @@ async function startServer() {
   }
 
   function handleGrabRequest(req: express.Request, res: express.Response) {
-    const mode = req.body?.mode === 'audio' ? 'audio' : 'video';
+    const reqTag: LibraryTag | undefined = isLibraryTag(req.body?.tag) ? req.body.tag : undefined;
+    const reqDrive = typeof req.body?.drive === 'string' && req.body.drive.trim() ? String(req.body.drive).trim() : undefined;
+    const reqMode: 'video' | 'audio' = reqTag ? libraryTagMode(reqTag) : req.body?.mode === 'audio' ? 'audio' : 'video';
     const options = sanitizeGrabOptions(req.body?.options);
     let urlList: string[] = [];
     if (Array.isArray(req.body?.urls)) {
@@ -2501,14 +2623,33 @@ async function startServer() {
     ].filter(Boolean);
     const optSuffix = optTags.length > 0 ? ` [${optTags.join(', ')}]` : '';
 
-    const jobIds: string[] = [];
-    for (const rawUrl of urlList) {
-      const jobId = crypto.randomUUID();
+    // Check every destination before queueing anything, so a missing folder is
+    // reported right away instead of as a failed job.
+    const planned = urlList.map((rawUrl) => {
       const engine = detectEngine(rawUrl);
+      let tag: LibraryTag = reqTag || defaultTagFor(reqMode, engine);
+      // Spotify is audio only; a video tag falls back to Music.
+      if (engine === 'SPOTIFY' && libraryTagMode(tag) === 'video') tag = 'music';
+      const mode: 'video' | 'audio' = engine === 'SPOTIFY' ? 'audio' : libraryTagMode(tag);
+      return { rawUrl, engine, tag, mode };
+    });
+    try {
+      for (const p of planned) {
+        if (p.engine !== 'GALLERY') resolveTagDestination(p.tag, reqDrive);
+      }
+    } catch (err: any) {
+      return res.status(400).json({ error: err?.message || 'No folder for that tag.' });
+    }
+
+    const jobIds: string[] = [];
+    for (const { rawUrl, engine, tag, mode } of planned) {
+      const jobId = crypto.randomUUID();
       const job: JobRecord = {
         job_id: jobId,
         url: rawUrl,
         mode,
+        tag,
+        drive: reqDrive,
         options,
         engine,
         status: 'queued',
@@ -2521,7 +2662,7 @@ async function startServer() {
             ? DEFAULT_GALLERY_THUMB
             : DEFAULT_YT_THUMB,
         output_dir: null,
-        log: [`[mediagrabber] Queued ${rawUrl} (${mode}${optSuffix})`],
+        log: [`[mediagrabber] Queued ${rawUrl} (${tag}${reqDrive ? ` on ${reqDrive}` : ''}${optSuffix})`],
         created_at: new Date().toISOString(),
       };
       queue.set(jobId, job);
@@ -4754,6 +4895,7 @@ async function startServer() {
           const parsed = await fetchYoutubeChannelFeed(ch.channelId);
           const sinceMs = ch.auto_since ? new Date(ch.auto_since).getTime() : 0;
           const autoMode: 'video' | 'audio' = ch.auto_mode === 'audio' ? 'audio' : 'video';
+          const feedTag: LibraryTag = isLibraryTag(ch.tag) ? ch.tag : defaultTagFor(autoMode);
 
           for (const vid of parsed.videos) {
             const pubMs = new Date(vid.published).getTime();
@@ -4769,7 +4911,9 @@ async function startServer() {
               url: vid.url,
               title: vid.title,
               uploader: ch.title || vid.channelTitle,
-              mode: autoMode,
+              mode: libraryTagMode(feedTag),
+              tag: feedTag,
+              drive: ch.drive || undefined,
               options: { playlist_mode: 'single' },
               engine: 'YOUTUBE',
               status: 'queued',
@@ -4863,7 +5007,9 @@ async function startServer() {
         title: channelTitle,
         addedAt: new Date().toISOString(),
         auto_download: false,
-        auto_mode: 'video',
+        auto_mode: isLibraryTag(req.body?.tag) ? libraryTagMode(req.body.tag) : 'video',
+        ...(isLibraryTag(req.body?.tag) ? { tag: req.body.tag } : {}),
+        ...(typeof req.body?.drive === 'string' && req.body.drive.trim() ? { drive: req.body.drive.trim() } : {}),
       };
       if (!existing) {
         channels.push(savedChannel);
@@ -4892,6 +5038,11 @@ async function startServer() {
     const wasEnabled = Boolean(target.auto_download);
     target.auto_download = nextEnabled;
     target.auto_mode = nextMode;
+    if (isLibraryTag(req.body?.tag)) {
+      target.tag = req.body.tag;
+      target.auto_mode = libraryTagMode(req.body.tag);
+    }
+    if (typeof req.body?.drive === 'string') target.drive = req.body.drive.trim() || undefined;
     if (nextEnabled && (!wasEnabled || !target.auto_since)) {
       // Only auto-grab uploads published after enabling Auto-Grab
       target.auto_since = new Date().toISOString();
@@ -4922,6 +5073,103 @@ async function startServer() {
     res.json({ ok: true, channels: filtered });
   });
 
+  // ---- Library folders (drives and tags) ----
+  function simplifiarrSettingsPath(): string {
+    return (
+      process.env.SIMPLIFIARR_SETTINGS ||
+      path.join(process.env.ProgramData || 'C:\\ProgramData', 'Simplifiarr', 'settings.json')
+    );
+  }
+
+  app.get('/api/libraries', (_req, res) => {
+    if (!getActiveUser()) return res.status(401).json({ error: 'Sign in required.' });
+    const cfg = getLibraryConfig();
+    res.json({
+      tags: LIBRARY_TAGS,
+      drives: cfg.drives,
+      defaults: cfg.defaults,
+      not_saved_yet: cfg.migrated,
+      simplifiarr_available: IS_WINDOWS && fs.existsSync(simplifiarrSettingsPath()),
+    });
+  });
+
+  app.post('/api/libraries', (req, res) => {
+    const active = getActiveUser();
+    if (!active || active.role !== 'admin') return res.status(403).json({ error: 'Administrator privileges required.' });
+    const rawDrives: any[] = Array.isArray(req.body?.drives) ? req.body.drives : [];
+    const names = new Set<string>();
+    const drives: LibraryDrive[] = [];
+    for (const d of rawDrives) {
+      const name = String(d?.name || '').trim();
+      if (!name) return res.status(400).json({ error: 'Every drive needs a name.' });
+      if (names.has(name.toLowerCase())) return res.status(400).json({ error: `Two drives are named "${name}".` });
+      names.add(name.toLowerCase());
+      const paths: LibraryDrive['paths'] = {};
+      for (const t of LIBRARY_TAGS) {
+        const raw = String(d?.paths?.[t.id] || '').trim();
+        if (!raw) continue;
+        const safe = isSafeLibraryBasePath(raw);
+        if (!safe) {
+          return res.status(400).json({ error: `${name} > ${t.label}: that folder is not allowed (system folder or drive root).` });
+        }
+        paths[t.id] = safe;
+      }
+      drives.push({ name, root: String(d?.root || '').trim(), enabled: d?.enabled !== false, paths });
+    }
+    if (drives.length === 0) return res.status(400).json({ error: 'Add at least one drive.' });
+    const defaults: LibraryConfig['defaults'] = {};
+    for (const t of LIBRARY_TAGS) {
+      const want = String(req.body?.defaults?.[t.id] || '').trim();
+      if (want && drives.some((d) => d.name === want)) defaults[t.id] = want;
+    }
+    const settings = readJson<any>(SETTINGS_FILE, {});
+    settings.library_drives = drives;
+    settings.library_tag_defaults = defaults;
+    writeJson(SETTINGS_FILE, settings);
+    res.json({ ok: true, drives, defaults });
+  });
+
+  // Reads Simplifiarr's drive profiles and maps them to MediaGrabber drives.
+  // Nothing is saved; the page shows the result for review first.
+  app.get('/api/libraries/simplifiarr', (_req, res) => {
+    const active = getActiveUser();
+    if (!active || active.role !== 'admin') return res.status(403).json({ error: 'Administrator privileges required.' });
+    const file = simplifiarrSettingsPath();
+    if (!fs.existsSync(file)) return res.status(404).json({ error: `Simplifiarr settings not found at ${file}.` });
+    try {
+      const sx = JSON.parse(fs.readFileSync(file, 'utf-8'));
+      const profiles: any[] = Array.isArray(sx?.DriveProfiles) ? sx.DriveProfiles : [];
+      const drives: LibraryDrive[] = profiles.map((dp) => {
+        const paths: LibraryDrive['paths'] = {};
+        const put = (tag: LibraryTag, value: unknown) => {
+          const v = String(value || '').trim();
+          if (v) paths[tag] = v;
+        };
+        put('movies', dp.MovieLibraryPath);
+        put('tv', dp.TvLibraryPath);
+        put('music', dp.MusicLibraryPath);
+        put('audiobooks', dp.AudiobookLibraryPath);
+        // Simplifiarr custom libraries whose name matches a tag (e.g. "YouTube", "Podcasts").
+        for (const [cname, folders] of Object.entries<any>(dp.CustomFolders || {})) {
+          const key = cname.toLowerCase().replace(/[^a-z]/g, '');
+          const tag = LIBRARY_TAGS.find(
+            (t) => t.id.replace(/_/g, '') === key || t.label.toLowerCase().replace(/[^a-z]/g, '') === key
+          );
+          if (tag) put(tag.id, folders?.LibraryPath);
+        }
+        return {
+          name: String(dp.Name || dp.DriveRoot || 'Drive'),
+          root: String(dp.DriveRoot || ''),
+          enabled: dp.Enabled !== false,
+          paths,
+        };
+      });
+      res.json({ ok: true, source: file, drives });
+    } catch (err: any) {
+      res.status(400).json({ error: `Could not read Simplifiarr settings: ${err?.message || err}` });
+    }
+  });
+
   // ---- Spotify feeds ----
   // Playlists are read from Spotify's public embed page (no key needed).
   // Artists need the Spotify Web API (free Client ID/Secret from developer.spotify.com),
@@ -4934,6 +5182,8 @@ async function startServer() {
     url: string;
     addedAt: string;
     auto_download: boolean;
+    tag?: LibraryTag;
+    drive?: string;
     auto_since?: string;
     last_checked_at?: string;
     last_error?: string;
@@ -5047,7 +5297,7 @@ async function startServer() {
     return entry;
   }
 
-  function queueSpotifyJob(item: SpotifyFeedItem, feedTitle: string): void {
+  function queueSpotifyJob(item: SpotifyFeedItem, feedTitle: string, tag: LibraryTag = 'music', drive?: string): void {
     const jobId = crypto.randomUUID();
     const job: JobRecord = {
       job_id: jobId,
@@ -5055,6 +5305,8 @@ async function startServer() {
       title: item.title,
       uploader: item.subtitle || feedTitle,
       mode: 'audio',
+      tag: libraryTagMode(tag) === 'audio' ? tag : 'music',
+      drive,
       options: { playlist_mode: 'single' },
       engine: 'SPOTIFY',
       status: 'queued',
@@ -5087,7 +5339,7 @@ async function startServer() {
             // Artists: only releases dated on or after the day Auto-Grab was turned on.
             if (feed.kind === 'artist' && since && item.date && item.date < since) continue;
             if (isVideoAlreadySeenOrQueued(item.id, item.url)) continue;
-            queueSpotifyJob(item, feed.title);
+            queueSpotifyJob(item, feed.title, isLibraryTag(feed.tag) ? feed.tag : 'music', feed.drive);
             queuedCount++;
           }
           feed.seen = [...seen];
@@ -5162,6 +5414,8 @@ async function startServer() {
           url: `https://open.spotify.com/${parsed.kind}/${parsed.id}`,
           addedAt: new Date().toISOString(),
           auto_download: false,
+          tag: isLibraryTag(req.body?.tag) && libraryTagMode(req.body.tag) === 'audio' ? req.body.tag : 'music',
+          ...(typeof req.body?.drive === 'string' && req.body.drive.trim() ? { drive: req.body.drive.trim() } : {}),
           // What is there today counts as seen; Auto-Grab only picks up what is added later.
           seen: data.items.map((i) => i.id),
         };
@@ -5179,9 +5433,13 @@ async function startServer() {
     const feeds = readJson<SpotifyFeed[]>(SPOTIFY_FEEDS_FILE, []);
     const feed = feeds.find((f) => f.id === req.params.id && f.kind === req.params.kind);
     if (!feed) return res.status(404).json({ error: 'Feed not found.' });
-    const next = Boolean(req.body?.auto_download);
-    if (next && !feed.auto_download) feed.auto_since = new Date().toISOString();
-    feed.auto_download = next;
+    if ('auto_download' in (req.body || {})) {
+      const next = Boolean(req.body?.auto_download);
+      if (next && !feed.auto_download) feed.auto_since = new Date().toISOString();
+      feed.auto_download = next;
+    }
+    if (isLibraryTag(req.body?.tag) && libraryTagMode(req.body.tag) === 'audio') feed.tag = req.body.tag;
+    if (typeof req.body?.drive === 'string') feed.drive = req.body.drive.trim() || undefined;
     writeJson(SPOTIFY_FEEDS_FILE, feeds);
     res.json({ ok: true, feed: publicSpotifyFeed(feed) });
   });

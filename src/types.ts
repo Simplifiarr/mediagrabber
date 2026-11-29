@@ -237,6 +237,8 @@ export interface YoutubeFeedChannel {
   addedAt: string;
   auto_download?: boolean;
   auto_mode?: 'video' | 'audio';
+  tag?: LibraryTagId;
+  drive?: string;
   auto_since?: string;
   last_checked_at?: string;
 }
@@ -255,7 +257,24 @@ export interface YoutubeFeedVideoWithStatus extends YoutubeFeedVideo {
   downloaded?: boolean;
 }
 
+export type LibraryTagId = 'movies' | 'tv' | 'youtube' | 'music_videos' | 'music' | 'audiobooks' | 'podcasts';
+
+export interface LibraryTagInfo {
+  id: LibraryTagId;
+  label: string;
+  mode: 'video' | 'audio';
+}
+
+export interface LibraryDrive {
+  name: string;
+  root: string;
+  enabled: boolean;
+  paths: Partial<Record<LibraryTagId, string>>;
+}
+
 export interface SpotifyFeed {
+  tag?: LibraryTagId;
+  drive?: string;
   id: string;
   kind: 'playlist' | 'artist';
   title: string;

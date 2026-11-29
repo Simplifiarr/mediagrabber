@@ -16,6 +16,7 @@ import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { QueueView } from './components/QueueView';
 import { HomeView } from './components/HomeView';
+import { LibraryFoldersSettings } from './components/LibraryFoldersSettings';
 import { HistoryView } from './components/HistoryView';
 import { UtilitiesView } from './components/UtilitiesView';
 import { SettingsView } from './components/SettingsView';
@@ -466,12 +467,19 @@ export default function App() {
   const handleGrab = async (
     urls: string[],
     mode: 'video' | 'audio',
-    options?: GrabOptions
+    options?: GrabOptions,
+    dest?: { tag?: string; drive?: string }
   ): Promise<string[]> => {
     const res = await fetch('/api/grab', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ urls, mode, ...(options ? { options } : {}) }),
+      body: JSON.stringify({
+        urls,
+        mode,
+        ...(options ? { options } : {}),
+        ...(dest?.tag ? { tag: dest.tag } : {}),
+        ...(dest?.drive ? { drive: dest.drive } : {}),
+      }),
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
@@ -676,6 +684,8 @@ export default function App() {
               onConfirm={askConfirm}
             />
           )}
+
+          {activeView === 'settings' && user?.role === 'admin' && <LibraryFoldersSettings onNotify={notify} />}
 
           {activeView === 'settings' && user?.role === 'admin' && (
             <SettingsView

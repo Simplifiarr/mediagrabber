@@ -15,6 +15,9 @@ import {
 } from 'lucide-react';
 import {
   GrabOptions,
+  LibraryDrive,
+  LibraryTagId,
+  LibraryTagInfo,
   SpotifyFeed,
   SpotifyFeedItem,
   SpotifyFeedResult,
@@ -25,7 +28,12 @@ import {
 
 interface HomeViewProps {
   user: UserAccount | null;
-  onGrab: (urls: string[], mode: 'video' | 'audio', options?: GrabOptions) => Promise<string[]>;
+  onGrab: (
+    urls: string[],
+    mode: 'video' | 'audio',
+    options?: GrabOptions,
+    dest?: { tag?: string; drive?: string }
+  ) => Promise<string[]>;
   onNotify: (type: 'info' | 'success' | 'error', msg: string) => void;
 }
 
@@ -98,6 +106,68 @@ const AutoToggle: React.FC<{ on: boolean; onToggle: () => void; title: string }>
   </button>
 );
 
+interface Libraries {
+  tags: LibraryTagInfo[];
+  drives: LibraryDrive[];
+  defaults: Partial<Record<LibraryTagId, string>>;
+}
+
+// Picks where a download goes: a tag (Movies, TV, Music...) and, when more than one
+// drive has a folder for that tag, the drive (default = the tag's default drive).
+const TagPicker: React.FC<{
+  libs: Libraries;
+  tag: LibraryTagId;
+  drive: string;
+  onChange: (tag: LibraryTagId, drive: string) => void;
+  audioOnly?: boolean;
+  small?: boolean;
+  label: string;
+}> = ({ libs, tag, drive, onChange, audioOnly, small, label }) => {
+  const tags = libs.tags.filter((t) => !audioOnly || t.mode === 'audio');
+  const drivesForTag = libs.drives.filter((d) => d.enabled !== false && String(d.paths[tag] || '').trim());
+  const cls = `rounded-lg border outline-none ${small ? 'px-1.5 py-0.5 text-[11px]' : 'px-2.5 py-2 text-xs'}`;
+  return (
+    <div className="inline-flex items-center gap-1 shrink-0">
+      <select
+        value={tag}
+        onChange={(e) => onChange(e.target.value as LibraryTagId, '')}
+        aria-label={`${label}: tag`}
+        title="Where this goes (tag)"
+        className={cls}
+        style={field}
+      >
+        {tags.map((t) => (
+          <option key={t.id} value={t.id}>
+            {t.label}
+          </option>
+        ))}
+      </select>
+      {drivesForTag.length > 1 && (
+        <select
+          value={drive}
+          onChange={(e) => onChange(tag, e.target.value)}
+          aria-label={`${label}: drive`}
+          title="Drive"
+          className={cls}
+          style={field}
+        >
+          <option value="">{libs.defaults[tag] ? `${libs.defaults[tag]} (default)` : 'Default drive'}</option>
+          {drivesForTag
+            .filter((d) => d.name !== libs.defaults[tag])
+            .map((d) => (
+              <option key={d.name} value={d.name}>
+                {d.name}
+              </option>
+            ))}
+        </select>
+      )}
+    </div>
+  );
+};
+
+const tagOf = (ch: YoutubeFeedChannel): LibraryTagId => ch.tag || (ch.auto_mode === 'audio' ? 'music' : 'youtube');
+const modeOf = (libs: Libraries, tag: LibraryTagId): Mode => libs.tags.find((t) => t.id === tag)?.mode || 'video';
+
 const DownloadedBadge: React.FC = () => (
   <span className="inline-flex items-center gap-1 text-[11px] font-medium shrink-0" style={{ color: SPOTIFY_GREEN }}>
     <Check className="w-3 h-3" /> Saved
@@ -107,7 +177,11 @@ const DownloadedBadge: React.FC = () => (
 export const HomeView: React.FC<HomeViewProps> = ({ user, onGrab, onNotify }) => {
   // Quick paste
   const [pasteUrl, setPasteUrl] = useState('');
-  const [pasteMode, setPasteMode] = useState<Mode>('video');
+  const [pasteTag, setPasteTag] = useState<LibraryTagId>('youtube');
+  const [pasteDrive, setPasteDrive] = useState('');
+  const [followTag, setFollowTag] = useState<LibraryTagId>('youtube');
+  const [followDrive, setFollowDrive] = useState('');
+  const [libs, setLibs] = useState<Libraries>({ tags: [], drives: [], defaults: {} });
   const [grabbing, setGrabbing] = useState(false);
 
   // Feeds
@@ -128,7 +202,15 @@ export const HomeView: React.FC<HomeViewProps> = ({ user, onGrab, onNotify }) =>
     setLoading(true);
     try {
       const q = force ? '?force=1' : '';
-      const [ytRes, spRes] = await Promise.all([fetch(`/api/feeds/youtube${q}`), fetch(`/api/feeds/spotify${q}`)]);
+      const [ytRes, spRes, libRes] = await Promise.all([
+        fetch(`/api/feeds/youtube${q}`),
+        fetch(`/api/feeds/spotify${q}`),
+        fetch('/api/libraries'),
+      ]);
+      if (libRes.ok) {
+        const d = await libRes.json();
+        setLibs({ tags: d.tags || [], drives: d.drives || [], defaults: d.defaults || {} });
+      }
       if (ytRes.ok) {
         const d = await ytRes.json();
         setYtChannels(Array.isArray(d.channels) ? d.channels : []);
@@ -173,9 +255,14 @@ export const HomeView: React.FC<HomeViewProps> = ({ user, onGrab, onNotify }) =>
     try {
       const isPlaylist = urls.some((u) => /[?&]list=/.test(u) && !/[?&]v=/.test(u));
       const isSpotify = urls.every((u) => /spotify\.com/i.test(u));
-      const ids = await onGrab(urls, isSpotify ? 'audio' : pasteMode, {
-        playlist_mode: isPlaylist ? 'playlist' : 'single',
-      });
+      // Spotify is audio only: a video tag falls back to Music.
+      const tag: LibraryTagId = isSpotify && modeOf(libs, pasteTag) === 'video' ? 'music' : pasteTag;
+      const ids = await onGrab(
+        urls,
+        modeOf(libs, tag),
+        { playlist_mode: isPlaylist ? 'playlist' : 'single' },
+        { tag, drive: tag === pasteTag ? pasteDrive : '' }
+      );
       if (ids.length > 0) setPasteUrl('');
     } finally {
       setGrabbing(false);
@@ -192,7 +279,12 @@ export const HomeView: React.FC<HomeViewProps> = ({ user, onGrab, onNotify }) =>
       const res = await fetch(spotify ? '/api/feeds/spotify/add' : '/api/feeds/youtube/add', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(spotify ? { url: raw } : { channel: raw }),
+        body: JSON.stringify({
+          ...(spotify ? { url: raw } : { channel: raw }),
+          // Spotify feeds are audio only; a video tag falls back to Music on the server.
+          tag: followTag,
+          ...(followDrive ? { drive: followDrive } : {}),
+        }),
       });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -222,11 +314,11 @@ export const HomeView: React.FC<HomeViewProps> = ({ user, onGrab, onNotify }) =>
     }
   };
 
-  const setYtAuto = async (ch: YoutubeFeedChannel, auto_download: boolean, auto_mode: Mode) => {
+  const setYtAuto = async (ch: YoutubeFeedChannel, auto_download: boolean, tag: LibraryTagId, drive: string) => {
     const res = await fetch(`/api/feeds/youtube/${encodeURIComponent(ch.channelId)}/auto`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ auto_download, auto_mode }),
+      body: JSON.stringify({ auto_download, auto_mode: modeOf(libs, tag), tag, drive }),
     });
     if (res.ok) {
       const d = await res.json();
@@ -240,11 +332,11 @@ export const HomeView: React.FC<HomeViewProps> = ({ user, onGrab, onNotify }) =>
     await load(true);
   };
 
-  const setSpAuto = async (f: SpotifyFeed, auto_download: boolean) => {
+  const setSpAuto = async (f: SpotifyFeed, patch: { auto_download?: boolean; tag?: LibraryTagId; drive?: string }) => {
     const res = await fetch(`/api/feeds/spotify/${f.kind}/${encodeURIComponent(f.id)}/auto`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ auto_download }),
+      body: JSON.stringify(patch),
     });
     if (res.ok) {
       const d = await res.json();
@@ -258,10 +350,10 @@ export const HomeView: React.FC<HomeViewProps> = ({ user, onGrab, onNotify }) =>
     await load(true);
   };
 
-  const grabItem = async (key: string, url: string, mode: Mode, markSaved: () => void) => {
+  const grabItem = async (key: string, url: string, tag: LibraryTagId, drive: string | undefined, markSaved: () => void) => {
     setBusyItem(key);
     try {
-      const ids = await onGrab([url], mode, { playlist_mode: 'single' });
+      const ids = await onGrab([url], modeOf(libs, tag), { playlist_mode: 'single' }, { tag, drive: drive || '' });
       if (ids.length > 0) markSaved();
     } finally {
       setBusyItem(null);
@@ -305,7 +397,16 @@ export const HomeView: React.FC<HomeViewProps> = ({ user, onGrab, onNotify }) =>
             style={field}
           />
           <div className="flex gap-2">
-            <Segmented value={pasteMode} onChange={setPasteMode} />
+            <TagPicker
+              libs={libs}
+              tag={pasteTag}
+              drive={pasteDrive}
+              label="Grab a link"
+              onChange={(t, d) => {
+                setPasteTag(t);
+                setPasteDrive(d);
+              }}
+            />
             <button
               type="submit"
               disabled={grabbing || !pasteUrl.trim()}
@@ -317,7 +418,8 @@ export const HomeView: React.FC<HomeViewProps> = ({ user, onGrab, onNotify }) =>
           </div>
         </form>
         <p className="text-xs mt-2" style={muted}>
-          Videos go to your YouTube library, audio and Spotify to your music library. Spotify is always audio.
+          The tag decides the folder and the format: Movies, TV, YouTube and Music Videos download as video; Music, Audiobooks
+          and Podcasts as audio. Spotify is always audio. Folders are set in Settings &gt; Library folders.
         </p>
       </section>
 
@@ -368,6 +470,16 @@ export const HomeView: React.FC<HomeViewProps> = ({ user, onGrab, onNotify }) =>
             aria-label="Channel, playlist or artist to follow"
             className="flex-1 min-w-0 px-3 py-2 rounded-lg border text-sm outline-none focus:border-[var(--mg-accent)]"
             style={field}
+          />
+          <TagPicker
+            libs={libs}
+            tag={followTag}
+            drive={followDrive}
+            label="Follow"
+            onChange={(t, d) => {
+              setFollowTag(t);
+              setFollowDrive(d);
+            }}
           />
           <button
             type="submit"
@@ -430,7 +542,8 @@ export const HomeView: React.FC<HomeViewProps> = ({ user, onGrab, onNotify }) =>
       {feedCount > 0 && (
         <section className="grid gap-4 md:grid-cols-2">
           {ytChannels.map((ch) => {
-            const autoMode: Mode = ch.auto_mode === 'audio' ? 'audio' : 'video';
+            const feedTag = tagOf(ch);
+            const feedDrive = ch.drive || '';
             const vids = (videosByChannel.get(ch.channelId) || []).slice(0, 6);
             return (
               <article key={`yt-${ch.channelId}`} className="rounded-xl border flex flex-col overflow-hidden" style={card}>
@@ -449,12 +562,19 @@ export const HomeView: React.FC<HomeViewProps> = ({ user, onGrab, onNotify }) =>
                       YouTube channel{ch.last_checked_at ? ` · checked ${timeAgo(ch.last_checked_at)}` : ''}
                     </div>
                   </div>
+                  <TagPicker
+                    small
+                    libs={libs}
+                    tag={feedTag}
+                    drive={feedDrive}
+                    label={ch.title}
+                    onChange={(t, d) => void setYtAuto(ch, Boolean(ch.auto_download), t, d)}
+                  />
                   <AutoToggle
                     on={Boolean(ch.auto_download)}
-                    onToggle={() => void setYtAuto(ch, !ch.auto_download, autoMode)}
+                    onToggle={() => void setYtAuto(ch, !ch.auto_download, feedTag, feedDrive)}
                     title="Download new uploads automatically"
                   />
-                  {ch.auto_download && <Segmented small value={autoMode} onChange={(m) => void setYtAuto(ch, true, m)} />}
                   <button
                     type="button"
                     onClick={() => void removeYt(ch)}
@@ -494,29 +614,21 @@ export const HomeView: React.FC<HomeViewProps> = ({ user, onGrab, onNotify }) =>
                         {v.downloaded ? (
                           <DownloadedBadge />
                         ) : (
-                          <div className="flex gap-1 shrink-0">
-                            {(['video', 'audio'] as Mode[]).map((m) => {
-                              const Icon = m === 'video' ? Film : Music;
-                              return (
-                                <button
-                                  key={m}
-                                  type="button"
-                                  disabled={busyItem === key}
-                                  onClick={() =>
-                                    void grabItem(key, v.url, m, () =>
-                                      setYtVideos((prev) => prev.map((x) => (x.videoId === v.videoId ? { ...x, downloaded: true } : x)))
-                                    )
-                                  }
-                                  title={m === 'video' ? 'Download video' : 'Download audio'}
-                                  aria-label={`${m === 'video' ? 'Download video' : 'Download audio'}: ${v.title}`}
-                                  className="p-1.5 rounded-md border disabled:opacity-40 hover:opacity-80"
-                                  style={{ borderColor: 'var(--mg-border)', color: 'var(--mg-text)' }}
-                                >
-                                  <Icon className="w-3.5 h-3.5" />
-                                </button>
-                              );
-                            })}
-                          </div>
+                          <button
+                            type="button"
+                            disabled={busyItem === key}
+                            onClick={() =>
+                              void grabItem(key, v.url, feedTag, feedDrive, () =>
+                                setYtVideos((prev) => prev.map((x) => (x.videoId === v.videoId ? { ...x, downloaded: true } : x)))
+                              )
+                            }
+                            title={`Download to ${libs.tags.find((t) => t.id === feedTag)?.label || feedTag}`}
+                            aria-label={`Download ${v.title}`}
+                            className="p-1.5 rounded-md border disabled:opacity-40 hover:opacity-80 shrink-0"
+                            style={{ borderColor: 'var(--mg-border)', color: 'var(--mg-text)' }}
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                          </button>
                         )}
                       </li>
                     );
@@ -543,9 +655,18 @@ export const HomeView: React.FC<HomeViewProps> = ({ user, onGrab, onNotify }) =>
                     {feed.last_checked_at ? ` · checked ${timeAgo(feed.last_checked_at)}` : ''}
                   </div>
                 </div>
+                <TagPicker
+                  small
+                  audioOnly
+                  libs={libs}
+                  tag={feed.tag || 'music'}
+                  drive={feed.drive || ''}
+                  label={feed.title}
+                  onChange={(t, d) => void setSpAuto(feed, { tag: t, drive: d })}
+                />
                 <AutoToggle
                   on={feed.auto_download}
-                  onToggle={() => void setSpAuto(feed, !feed.auto_download)}
+                  onToggle={() => void setSpAuto(feed, { auto_download: !feed.auto_download })}
                   title={feed.kind === 'artist' ? 'Download new releases automatically' : 'Download tracks added to this playlist automatically'}
                 />
                 <button
@@ -590,7 +711,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ user, onGrab, onNotify }) =>
                           type="button"
                           disabled={busyItem === key}
                           onClick={() =>
-                            void grabItem(key, it.url, 'audio', () =>
+                            void grabItem(key, it.url, feed.tag || 'music', feed.drive, () =>
                               setSpFeeds((prev) =>
                                 prev.map((r) =>
                                   r.feed.id === feed.id ? { ...r, items: r.items.map((x) => (x.id === it.id ? { ...x, downloaded: true } : x)) } : r
