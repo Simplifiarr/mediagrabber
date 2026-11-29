@@ -76,7 +76,8 @@ In Jellyfin, add a library for each tag folder you use, with the library type fr
 - **"Sign in to confirm you're not a bot"** (YouTube): wait an hour (it is often a temporary rate limit), or add sign-in cookies: Settings → *Sign-in Cookies* has the steps.
 - **Spotify downloads fail:** check `spotdl --version` runs on Python 3.10+.
 - **Jellyfin can't play a file ("access denied"):** files are given the library folder's permissions when they are moved in; run the app's latest version.
-- **Old downloads in the wrong layout:** `pwsh -File deploy\jellyfin-backfill.ps1` (dry run), then add `-Apply`. `-MusicTarget <folder>` moves music into another library folder.
+- **Old downloads in the wrong layout:** Utilities → *Organize a library folder* (Preview, then Apply), or `pwsh -File deploy\jellyfin-backfill.ps1` (dry run, then `-Apply`; `-MusicTarget <folder>` moves music into another library folder). Only MediaGrabber's own downloads are moved.
+- **Duplicate copies:** Utilities → *Deduplicate Files* compares only files MediaGrabber downloaded, never other tools' files.
 
 ## Updating
 
@@ -86,7 +87,8 @@ In Jellyfin, add a library for each tag folder you use, with the library type fr
 ## Notes
 
 - Windows only. The Linux script (`grab`) and Linux installers come from the original project and don't have the fork's tags, layouts or fixes.
-- `WINDOWS.md`, `LINUX.md` and `HANDOFF*.md` describe the original project.
+- `WINDOWS.md` and `LINUX.md` describe the original project. The Linux/Snap/`.deb` files are kept to be brought up to date later.
+- `jellyfin-plugin/` is the original project's Jellyfin plugin, kept for possible later use; the app no longer offers it.
 
 ## License
 

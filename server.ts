@@ -869,41 +869,6 @@ function engineToHistorySource(engine: string, url: string): 'youtube' | 'ytmusi
   return 'other';
 }
 
-async function createSampleMediaFile(filePath: string, title: string, artist: string, isAudio: boolean) {
-  fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  const ext = path.extname(filePath).toLowerCase();
-  try {
-    if (isAudio || ext === '.mp3' || ext === '.m4a' || ext === '.flac' || ext === '.opus') {
-      await execFileAsync('ffmpeg', [
-        '-y',
-        '-f', 'lavfi',
-        '-i', 'sine=frequency=440:duration=2',
-        '-metadata', `title=${title}`,
-        '-metadata', `artist=${artist}`,
-        '-q:a', '4',
-        filePath,
-      ], { timeout: 10000 });
-      return;
-    }
-    await execFileAsync('ffmpeg', [
-      '-y',
-      '-f', 'lavfi',
-      '-i', 'color=c=#161a23:s=640x360:d=2',
-      '-f', 'lavfi',
-      '-i', 'sine=frequency=330:duration=2',
-      '-metadata', `title=${title}`,
-      '-metadata', `artist=${artist}`,
-      '-shortest',
-      filePath,
-    ], { timeout: 10000 });
-  } catch {
-    // Fallback deterministic binary content if ffmpeg fails
-    fs.writeFileSync(filePath, `MediaGrabber:${title}:${artist}:${new Date().toISOString()}\n`);
-  }
-}
-
-const DEMO_SEED_ENABLED = process.env.MEDIAGRABBER_DEMO_SEED === '1';
-
 async function seedWorkspace() {
   ensureDirs();
   ensureGrabInitialized();
@@ -956,11 +921,6 @@ async function seedWorkspace() {
       plex_url: '',
       plex_token: '',
       plex_section_id: '',
-      smtp_host: '',
-      smtp_port: '587',
-      smtp_user: '',
-      smtp_pass: '',
-      smtp_from: 'MediaGrabber <noreply@mediagrabber.local>',
       ytdlp_extra: '',
       spotdl_extra: '',
       gallerydl_extra: '',
@@ -982,36 +942,8 @@ async function seedWorkspace() {
   }
 
   if (!fs.existsSync(USERS_FILE)) {
-    const users = DEMO_SEED_ENABLED
-      ? [
-          {
-            id: 'usr-admin-1',
-            username: 'christopher',
-            display_name: 'Christopher',
-            email: 'admin@mediagrabber.local',
-            role: 'admin',
-            avatar: DEFAULT_AVATAR,
-            theme: 'dark',
-            totp_enabled: false,
-            totp_secret: '',
-            theme_colors: null,
-            password_hash: hashPassword('mediagrabber'),
-          },
-          {
-            id: 'usr-standard-2',
-            username: 'studio_guest',
-            display_name: 'Studio Guest',
-            email: 'guest@mediagrabber.local',
-            role: 'user',
-            avatar: DEFAULT_AVATAR,
-            theme: 'dark',
-            totp_enabled: false,
-            totp_secret: '',
-            theme_colors: null,
-            password_hash: hashPassword('guest1234'),
-          },
-        ]
-      : [];
+    // First run: no accounts; the setup wizard creates the admin.
+    const users: unknown[] = [];
     fs.writeFileSync(USERS_FILE, JSON.stringify(users, null, 2));
   }
 
@@ -1041,141 +973,7 @@ async function seedWorkspace() {
     fs.writeFileSync(RADIOS_FILE, JSON.stringify(defaultRadios, null, 2));
   }
 
-  if (DEMO_SEED_ENABLED) {
-    // Seed media files only when explicit demo mode is enabled
-    const ytSampleDir = path.join(YT_DIR, 'Studio_Sessions', '2026');
-    const ytSampleFile = path.join(ytSampleDir, 'Analog_Synth_Mastering_Session.mp4');
-    if (!fs.existsSync(ytSampleFile)) {
-      await createSampleMediaFile(ytSampleFile, 'Analog Synth Mastering Session', 'Studio Sessions', false);
-      fs.writeFileSync(
-        path.join(ytSampleDir, 'Analog_Synth_Mastering_Session.info.json'),
-        JSON.stringify(
-          {
-            title: 'Analog Synth Mastering Session',
-            uploader: 'Studio Sessions',
-            album: 'Mastering Logs',
-            upload_date: '20260412',
-            description: 'Walkthrough of modular routing and analog bus compression.',
-            cover_url: DEFAULT_YT_THUMB,
-            webpage_url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
-          },
-          null,
-          2
-        )
-      );
-      const dupFile = path.join(ytSampleDir, 'Analog_Synth_Mastering_Session_copy.mp4');
-      fs.copyFileSync(ytSampleFile, dupFile);
-    }
-
-    const musicSampleDir = path.join(MUSIC_DIR, 'Klangwerk', 'Cobalt_Architecture');
-    const musicSampleFile = path.join(musicSampleDir, '01_Beam_Study.mp3');
-    if (!fs.existsSync(musicSampleFile)) {
-      await createSampleMediaFile(musicSampleFile, 'Beam Study', 'Klangwerk', true);
-      fs.writeFileSync(
-        path.join(musicSampleDir, '01_Beam_Study.info.json'),
-        JSON.stringify(
-          {
-            title: 'Beam Study',
-            uploader: 'Klangwerk',
-            album: 'Cobalt Architecture',
-            upload_date: '20260301',
-            description: 'Opening instrumental from Cobalt Architecture LP.',
-            cover_url: DEFAULT_MUSIC_THUMB,
-            webpage_url: 'https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC',
-          },
-          null,
-          2
-        )
-      );
-    }
-
-    const gallerySampleDir = path.join(GALLERY_DIR, 'Alpine_Archive', '2026');
-    const gallerySampleFile = path.join(gallerySampleDir, 'Dawn_Ridge_Sequence.mp4');
-    if (!fs.existsSync(gallerySampleFile)) {
-      await createSampleMediaFile(gallerySampleFile, 'Dawn Ridge Sequence', 'Alpine Archive', false);
-      fs.writeFileSync(
-        path.join(gallerySampleDir, 'Dawn_Ridge_Sequence.info.json'),
-        JSON.stringify(
-          {
-            title: 'Dawn Ridge Sequence',
-            uploader: 'Alpine Archive',
-            album: 'Field Reels',
-            upload_date: '20260218',
-            description: 'High-altitude dawn ridge time-lapse reel.',
-            cover_url: DEFAULT_GALLERY_THUMB,
-            webpage_url: 'https://www.instagram.com/reel/CxampleReel01/',
-          },
-          null,
-          2
-        )
-      );
-    }
-
-    const orphanJobDir = path.join(TMP_DIR, 'orphan-job-001');
-    const orphanFile = path.join(orphanJobDir, 'Orphaned_Field_Recording.mp3');
-    if (!fs.existsSync(orphanFile)) {
-      await createSampleMediaFile(orphanFile, 'Orphaned Field Recording', 'Field Unit', true);
-      fs.writeFileSync(
-        path.join(orphanJobDir, 'Orphaned_Field_Recording.info.json'),
-        JSON.stringify(
-          {
-            title: 'Orphaned Field Recording',
-            uploader: 'Field Unit',
-            album: 'Unsorted Captures',
-            upload_date: '20260501',
-            engine: 'SPOTIFY',
-            cover_url: DEFAULT_MUSIC_THUMB,
-          },
-          null,
-          2
-        )
-      );
-    }
-
-    if (!fs.existsSync(ARCHIVE_FILE)) {
-      fs.writeFileSync(
-        ARCHIVE_FILE,
-        [
-          'youtube dQw4w9WgXcQ',
-          'spotify 4uLU6hMCjMI75M1A2tKUQC',
-          'instagram CxampleReel01',
-        ].join('\n') + '\n'
-      );
-    }
-
-    if (!fs.existsSync(HISTORY_FILE)) {
-      const initialHistory = [
-        {
-          id: 'hist-1',
-          url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
-          title: 'Analog Synth Mastering Session',
-          thumbnail: DEFAULT_YT_THUMB,
-          timestamp: new Date(Date.now() - 3600_000 * 5).toISOString(),
-          source: 'youtube',
-          file: ytSampleFile,
-        },
-        {
-          id: 'hist-2',
-          url: 'https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC',
-          title: 'Klangwerk — Beam Study',
-          thumbnail: DEFAULT_MUSIC_THUMB,
-          timestamp: new Date(Date.now() - 3600_000 * 3).toISOString(),
-          source: 'spotify',
-          file: musicSampleFile,
-        },
-        {
-          id: 'hist-3',
-          url: 'https://www.instagram.com/reel/CxampleReel01/',
-          title: 'Dawn Ridge Sequence',
-          thumbnail: DEFAULT_GALLERY_THUMB,
-          timestamp: new Date(Date.now() - 3600_000).toISOString(),
-          source: 'gallery',
-          file: gallerySampleFile,
-        },
-      ];
-      fs.writeFileSync(HISTORY_FILE, JSON.stringify(initialHistory, null, 2));
-    }
-  } else {
+  {
     if (!fs.existsSync(ARCHIVE_FILE)) {
       fs.mkdirSync(path.dirname(ARCHIVE_FILE), { recursive: true });
       fs.writeFileSync(ARCHIVE_FILE, '');
@@ -1680,9 +1478,7 @@ async function startServer() {
   const activeProcesses = new Map<string, ChildProcess>();
   const cancelledJobs = new Set<string>();
   const jobLogSubscribers = new Map<string, Set<(event: string, payload: unknown) => void>>();
-  const seededUsers = readJson<any[]>(USERS_FILE, []);
-  let currentUserId: string | null =
-    DEMO_SEED_ENABLED && seededUsers.some((u) => u.id === 'usr-admin-1') ? 'usr-admin-1' : null;
+  let currentUserId: string | null = null;
   let radioDbPath = '/var/lib/navidrome/navidrome.db';
 
   function broadcastJobEvent(jobId: string, event: string, payload: unknown) {
@@ -1725,54 +1521,6 @@ async function startServer() {
     status: 'idle' as 'idle' | 'running' | 'done',
     logs: [] as string[],
   };
-  const tmpReorgState = {
-    status: 'idle' as 'idle' | 'running' | 'done',
-    logs: [] as string[],
-  };
-
-  // Seed initial queue items matching workspace files ONLY on first boot (before queue.json exists)
-  const seededJobs: JobRecord[] = [
-    {
-      job_id: '7a91c4e2-11a0-4a99-9c01-000000000001',
-      url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
-      title: 'Analog Synth Mastering Session',
-      uploader: 'Studio Sessions',
-      mode: 'video',
-      engine: 'YOUTUBE',
-      status: 'done',
-      progress: 100,
-      file: path.join(YT_DIR, 'Studio_Sessions', '2026', 'Analog_Synth_Mastering_Session.mp4'),
-      thumbnail: DEFAULT_YT_THUMB,
-      output_dir: path.join(YT_DIR, 'Studio_Sessions', '2026'),
-      log: [
-        '[mediagrabber] Engine → YOUTUBE',
-        '[yt-dlp] Extracting URL: https://www.youtube.com/watch?v=dQw4w9WgXcQ',
-        '[download] 100% of 42.8MiB in 00:04',
-        `FINAL_FILE: ${path.join(YT_DIR, 'Studio_Sessions', '2026', 'Analog_Synth_Mastering_Session.mp4')}`,
-      ],
-      created_at: new Date(Date.now() - 3600_000 * 5).toISOString(),
-    },
-    {
-      job_id: '8b23d5f1-22b1-4b88-8d02-000000000002',
-      url: 'https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC',
-      title: 'Klangwerk — Beam Study',
-      uploader: 'Klangwerk',
-      mode: 'audio',
-      engine: 'SPOTIFY',
-      status: 'done',
-      progress: 100,
-      file: path.join(MUSIC_DIR, 'Klangwerk', 'Cobalt_Architecture', '01_Beam_Study.mp3'),
-      thumbnail: DEFAULT_MUSIC_THUMB,
-      output_dir: path.join(MUSIC_DIR, 'Klangwerk', 'Cobalt_Architecture'),
-      log: [
-        '[mediagrabber] Engine → SPOTIFY',
-        '[spotdl] Fetching track metadata: Klangwerk - Beam Study',
-        '[ffmpeg] Embedding ID3 tags & 320k MP3 encoding',
-        `FINAL_FILE: ${path.join(MUSIC_DIR, 'Klangwerk', 'Cobalt_Architecture', '01_Beam_Study.mp3')}`,
-      ],
-      created_at: new Date(Date.now() - 3600_000 * 3).toISOString(),
-    },
-  ];
 
   function persistQueue() {
     try {
@@ -1839,11 +1587,6 @@ async function startServer() {
       }
     }
   } else {
-    if (DEMO_SEED_ENABLED) {
-      for (const job of seededJobs) {
-        queue.set(job.job_id, job);
-      }
-    }
     persistQueue();
   }
 
@@ -3538,69 +3281,83 @@ async function startServer() {
     res.json(result);
   });
 
-  // ---- Reorganize & Tmp Reorder ----
+  // ---- Organize a library folder ----
+  // Puts MediaGrabber's own downloads in one tag's folder into the fork's layout
+  // (Show\Season <Year> for YouTube/TV-style tags, Artist\Album for Music), using
+  // deploy\jellyfin-backfill.ps1. Only files with MediaGrabber's .info.json are moved;
+  // other tools' files in the same folder are left alone. A preview (dry run) unless
+  // "apply" is true.
   app.post('/api/reorganize', (req, res) => {
+    const active = getActiveUser();
+    if (!active || active.role !== 'admin') {
+      return res.status(403).json({ error: 'Administrator privileges required.' });
+    }
+    if (!IS_WINDOWS) {
+      return res.status(400).json({ error: 'Organizing uses a PowerShell script and is available on Windows only.' });
+    }
     if (reorgState.status === 'running') {
       return res.json({ status: 'already running' });
     }
-    reorgState.status = 'running';
-    reorgState.logs = [`[${new Date().toLocaleTimeString()}] Starting library organization pass...`];
-
     const settings = readJson<any>(SETTINGS_FILE, {});
-    const ytTarget = isSafeLibraryBasePath(settings.yt_base_path) || YT_DIR;
-    const musicTarget = isSafeLibraryBasePath(settings.music_base_path) || MUSIC_DIR;
-    const galleryTarget = isSafeLibraryBasePath(settings.gallery_base_path) || GALLERY_DIR;
-
-    const scanCandidates: { label: string; scanRoot: string; destRoot: string }[] = [
-      { label: 'YouTube', scanRoot: ytTarget, destRoot: ytTarget },
-      { label: 'Music', scanRoot: musicTarget, destRoot: musicTarget },
-      { label: 'Gallery', scanRoot: galleryTarget, destRoot: galleryTarget },
-      { label: 'YouTube (/var)', scanRoot: '/var/lib/mediagrabber/YouTube', destRoot: ytTarget },
-      { label: 'Music (/var)', scanRoot: '/var/lib/mediagrabber/Music', destRoot: musicTarget },
-      { label: 'Gallery (/var)', scanRoot: '/var/lib/mediagrabber/Gallery', destRoot: galleryTarget },
-      { label: 'YouTube (workspace)', scanRoot: YT_DIR, destRoot: ytTarget },
-      { label: 'Music (workspace)', scanRoot: MUSIC_DIR, destRoot: musicTarget },
-      { label: 'Gallery (workspace)', scanRoot: GALLERY_DIR, destRoot: galleryTarget },
+    const tag = req.body?.tag;
+    const info = findLibraryTag(tag, settings);
+    if (!info) return res.status(400).json({ error: 'Pick a tag to organize.' });
+    if (info.layout !== 'episode' && info.layout !== 'album') {
+      return res.status(400).json({
+        error: `${info.label} downloads are already saved in their layout; organizing is for show-style tags (YouTube, TV) and Music.`,
+      });
+    }
+    let dest: { dir: string; drive: string };
+    try {
+      dest = resolveTagDestination(info.id, typeof req.body?.drive === 'string' && req.body.drive ? req.body.drive : undefined, settings);
+    } catch (err: any) {
+      return res.status(400).json({ error: err?.message || String(err) });
+    }
+    const script = path.join(APP_ROOT, 'deploy', 'jellyfin-backfill.ps1');
+    if (!fs.existsSync(script)) {
+      return res.status(500).json({ error: `Missing ${script}.` });
+    }
+    const apply = req.body?.apply === true;
+    const psBin = resolveExecutable('pwsh') || resolveExecutable('powershell') || 'powershell.exe';
+    const args = [
+      '-NoProfile',
+      '-ExecutionPolicy',
+      'Bypass',
+      '-File',
+      script,
+      ...(info.layout === 'episode' ? ['-YouTubeDir', dest.dir, '-SkipMusic'] : ['-MusicDir', dest.dir, '-SkipVideos']),
+      ...(apply ? ['-Apply'] : []),
     ];
 
-    const extraDir = isSafeLibraryBasePath(req.body?.path);
-    if (extraDir) {
-      scanCandidates.push({ label: 'Custom (/var/lib)', scanRoot: extraDir, destRoot: ytTarget });
-    }
-
-    const seenRoots = new Set<string>();
-    let movedCount = 0;
-    for (const d of scanCandidates) {
-      const resolvedScan = path.resolve(d.scanRoot);
-      if (seenRoots.has(resolvedScan) || !fs.existsSync(resolvedScan)) continue;
-      seenRoots.add(resolvedScan);
-
-      const files = walkFiles(resolvedScan).filter((f) => MEDIA_EXTS.has(path.extname(f).toLowerCase()));
-      reorgState.logs.push(`[${d.label}] Checked ${files.length} media file(s) in ${resolvedScan}`);
-      for (const f of files) {
-        const infoPath = f.replace(/\.[^.]+$/, '.info.json');
-        const info = fs.existsSync(infoPath) ? readJson<any>(infoPath, {}) : {};
-        const uploader = sanitizeSegment(info.uploader || 'Unsorted', 'Unsorted');
-        const isMusic = d.label.startsWith('Music') || info.engine === 'SPOTIFY' || ['.mp3', '.flac', '.m4a', '.opus'].includes(path.extname(f).toLowerCase());
-        const subFolder = isMusic
-          ? sanitizeSegment(info.album || 'Singles', 'Singles')
-          : String(info.upload_date || new Date().getFullYear()).slice(0, 4);
-        const targetBase = isMusic && d.label.startsWith('Custom') ? musicTarget : d.destRoot;
-        const expectedDir =
-          settings.folder_structure === 'flat' ? targetBase : path.join(targetBase, uploader, subFolder);
-        if (path.dirname(f) !== expectedDir) {
-          const dest = path.join(expectedDir, path.basename(f));
-          moveFileSafe(f, dest);
-          if (fs.existsSync(infoPath)) {
-            moveFileSafe(infoPath, dest.replace(/\.[^.]+$/, '.info.json'));
-          }
-          movedCount++;
-          reorgState.logs.push(`  ↳ Moved ${path.basename(f)} → ${dest}`);
-        }
+    reorgState.status = 'running';
+    reorgState.logs = [
+      `[${new Date().toLocaleTimeString()}] ${apply ? 'Organizing' : 'Preview of'} ${info.label} on ${dest.drive}: ${dest.dir}`,
+    ];
+    const child = spawn(psBin, args, { cwd: APP_ROOT, windowsHide: true, env: buildToolEnv() });
+    const onData = (chunk: Buffer) => {
+      for (const line of chunk.toString().split(/\r?\n/)) {
+        // eslint-disable-next-line no-control-regex
+        const clean = line.replace(/\x1b\[[0-9;]*m/g, '').trimEnd();
+        if (clean) reorgState.logs.push(clean);
       }
-    }
-    reorgState.logs.push(`✅ Organization complete. ${movedCount} file(s) relocated.`);
-    reorgState.status = 'done';
+      if (reorgState.logs.length > 2000) reorgState.logs.splice(1, reorgState.logs.length - 2000);
+    };
+    child.stdout?.on('data', onData);
+    child.stderr?.on('data', onData);
+    child.on('close', (code) => {
+      reorgState.logs.push(
+        code === 0
+          ? apply
+            ? '✅ Done.'
+            : '✅ Preview done. Nothing was moved; press Apply to make these changes.'
+          : `Stopped with exit code ${code}.`
+      );
+      reorgState.status = 'done';
+    });
+    child.on('error', (err) => {
+      reorgState.logs.push(`Could not start PowerShell: ${err.message}`);
+      reorgState.status = 'done';
+    });
     res.json({ status: 'started' });
   });
 
@@ -3608,91 +3365,51 @@ async function startServer() {
     res.json(reorgState);
   });
 
-  app.post('/api/tmp-reorder', (req, res) => {
-    if (tmpReorgState.status === 'running') {
-      return res.json({ status: 'already running' });
-    }
-    tmpReorgState.status = 'running';
-
-    const settings = readJson<any>(SETTINGS_FILE, {});
-    const ytTarget = isSafeLibraryBasePath(settings.yt_base_path) || YT_DIR;
-    const musicTarget = isSafeLibraryBasePath(settings.music_base_path) || MUSIC_DIR;
-    const galleryTarget = isSafeLibraryBasePath(settings.gallery_base_path) || GALLERY_DIR;
-
-    const requestedTmp = isSafeLibraryBasePath(req.body?.path);
-    const tmpCandidates = [
-      ...(requestedTmp ? [requestedTmp] : []),
-      TMP_DIR,
-      '/var/lib/mediagrabber/tmp',
-      '/var/tmp/mediagrabber',
-      '/tmp/mediagrabber-workspace/tmp',
-      path.join(ytTarget, 'tmp'),
-      path.join(musicTarget, 'tmp'),
-      path.join(galleryTarget, 'tmp'),
-    ];
-    const tmpDirs = Array.from(new Set(tmpCandidates.map((p) => path.resolve(p)))).filter((p) =>
-      fs.existsSync(p)
-    );
-
-    tmpReorgState.logs = [
-      `[${new Date().toLocaleTimeString()}] Scanning ${tmpDirs.length} temp/var folder(s) for orphaned media...`,
-      ...tmpDirs.map((d) => `  • ${d}`),
-    ];
-
-    let moved = 0;
-    for (const dir of tmpDirs) {
-      const files = walkFiles(dir).filter((f) => MEDIA_EXTS.has(path.extname(f).toLowerCase()));
-      for (const f of files) {
-        const infoPath = f.replace(/\.[^.]+$/, '.info.json');
-        const info = fs.existsSync(infoPath) ? readJson<any>(infoPath, {}) : {};
-        const ext = path.extname(f).toLowerCase();
-        const isMusic =
-          info.engine === 'SPOTIFY' ||
-          info.engine === 'YT MUSIC' ||
-          ext === '.mp3' ||
-          ext === '.flac' ||
-          ext === '.m4a' ||
-          ext === '.opus';
-        const isGallery = info.engine === 'GALLERY';
-        const baseDest = isGallery ? galleryTarget : isMusic ? musicTarget : ytTarget;
-        const folder1 = sanitizeSegment(info.uploader || 'Recovered', 'Recovered');
-        const folder2 = sanitizeSegment(
-          isMusic ? info.album || 'Singles' : String(info.upload_date || new Date().getFullYear()).slice(0, 4)
-        );
-        const destDir =
-          settings.folder_structure === 'flat' ? baseDest : path.join(baseDest, folder1, folder2);
-        const destFile = path.join(destDir, path.basename(f));
-        moveFileSafe(f, destFile);
-        if (fs.existsSync(infoPath)) {
-          moveFileSafe(infoPath, destFile.replace(/\.[^.]+$/, '.info.json'));
-        }
-        moved++;
-        tmpReorgState.logs.push(`  ↳ Recovered ${path.basename(f)} → ${destDir}`);
-      }
-    }
-    if (moved === 0) {
-      tmpReorgState.logs.push('No orphaned media files found in workspace or /var temp directories.');
-    } else {
-      tmpReorgState.logs.push(`✅ Moved ${moved} orphaned file(s) into final library folders.`);
-    }
-    tmpReorgState.status = 'done';
-    res.json({ status: 'started' });
-  });
-
-  app.get('/api/tmp-reorder-logs', (_req, res) => {
-    res.json(tmpReorgState);
-  });
-
   // ---- Deduplicate (SHA-256) & Scheduled Auto-Cleanup ----
+  // Only files MediaGrabber downloaded are ever compared or moved: ones recorded in its
+  // history or queue, or with the .info.json it saves next to each download. Library
+  // folders are shared with other tools (Simplifiarr, Sonarr...), whose files are left alone.
+  function mediaGrabberFileKeys(): Set<string> {
+    const keys = new Set<string>();
+    const add = (file: unknown) => {
+      if (typeof file === 'string' && file.trim()) keys.add(path.resolve(file).toLowerCase());
+    };
+    for (const h of readJson<any[]>(HISTORY_FILE, [])) add(h?.file);
+    for (const j of queue.values()) add(j.file);
+    return keys;
+  }
+
+  function isMediaGrabberFile(file: string, keys: Set<string>): boolean {
+    if (keys.has(path.resolve(file).toLowerCase())) return true;
+    return fs.existsSync(file.replace(/\.[^.]+$/, '.info.json'));
+  }
+
+  function dedupTargets(settings: any): string[] {
+    return Array.from(
+      new Set(
+        [...allLibraryFolders(settings), isSafeLibraryBasePath(settings.gallery_base_path) || GALLERY_DIR]
+          .map((d) => path.resolve(d))
+          .filter((d) => fs.existsSync(d))
+      )
+    );
+  }
+
   function deduplicateDirectory(targetDir: string, action: 'scan' | 'delete') {
     const trashRoot = path.resolve(TRASH_DIR);
     const tmpRoot = path.resolve(TMP_DIR);
+    const keys = mediaGrabberFileKeys();
+    let otherFiles = 0;
     const files = walkFiles(targetDir).filter((f) => {
       const resolved = path.resolve(f);
       if (resolved.startsWith(trashRoot + path.sep) || resolved.startsWith(tmpRoot + path.sep)) {
         return false;
       }
-      return MEDIA_EXTS.has(path.extname(f).toLowerCase());
+      if (!MEDIA_EXTS.has(path.extname(f).toLowerCase())) return false;
+      if (!isMediaGrabberFile(f, keys)) {
+        otherFiles++;
+        return false;
+      }
+      return true;
     });
     const byHash = new Map<string, string[]>();
     for (const file of files) {
@@ -3706,7 +3423,10 @@ async function startServer() {
       }
     }
 
-    const logs: string[] = [`Scanned ${files.length} file(s) in ${targetDir}`];
+    const logs: string[] = [
+      `Scanned ${files.length} MediaGrabber download(s) in ${targetDir}` +
+        (otherFiles ? ` (${otherFiles} other media file(s) left alone)` : ''),
+    ];
     let duplicateCount = 0;
     let trashedCount = 0;
 
@@ -3724,6 +3444,14 @@ async function startServer() {
           const dupInfo = dup.replace(/\.[^.]+$/, '.info.json');
           if (fs.existsSync(dupInfo)) {
             try { fs.unlinkSync(dupInfo); } catch {}
+          }
+          // The duplicate's Jellyfin sidecars (.nfo, thumbnail) go to the trash with it.
+          const dupBase = dup.replace(/\.[^.]+$/, '');
+          for (const side of ['.nfo', '-thumb.jpg', '-thumb.webp', '-thumb.png']) {
+            const sidecar = dupBase + side;
+            if (fs.existsSync(sidecar)) {
+              try { moveFileSafe(sidecar, `${trashDest.replace(/\.[^.]+$/, '')}${side}`); } catch {}
+            }
           }
           trashedCount++;
           logs.push(`  🗑️ Moved duplicate to trash: ${path.basename(dup)}`);
@@ -3764,17 +3492,7 @@ async function startServer() {
 
     scheduledDedupRunning = true;
     try {
-      const dirs = Array.from(
-        new Set(
-          [
-            isSafeLibraryBasePath(settings.yt_base_path) || YT_DIR,
-            isSafeLibraryBasePath(settings.music_base_path) || MUSIC_DIR,
-            isSafeLibraryBasePath(settings.gallery_base_path) || GALLERY_DIR,
-          ]
-            .map((d) => path.resolve(d))
-            .filter((d) => fs.existsSync(d))
-        )
-      );
+      const dirs = dedupTargets(settings);
 
       let totalScanned = 0;
       let duplicateCount = 0;
@@ -3830,15 +3548,20 @@ async function startServer() {
     }
     const settings = readJson<any>(SETTINGS_FILE, {});
     const action = req.body?.action === 'delete' ? 'delete' : 'scan';
-    const defaultYt = isSafeLibraryBasePath(settings.yt_base_path) || YT_DIR;
-    const requestedPath = String(req.body?.path || defaultYt);
-    const targetDir = safePathWithinLibraries(requestedPath, settings) || defaultYt;
-
-    if (!fs.existsSync(targetDir)) {
-      return res.status(400).json({ error: `Folder not found in configured libraries: ${requestedPath}` });
+    const requestedPath = String(req.body?.path || '').trim();
+    // No folder given: check every library folder (only MediaGrabber's own files).
+    const dirs = requestedPath ? [safePathWithinLibraries(requestedPath, settings)] : dedupTargets(settings);
+    if (dirs.some((d) => !d || !fs.existsSync(d))) {
+      return res.status(400).json({ error: `Folder not found in your library folders: ${requestedPath}` });
     }
-
-    const result = deduplicateDirectory(targetDir, action);
+    const result = { scannedFiles: 0, duplicateCount: 0, trashedCount: 0, logs: [] as string[] };
+    for (const dir of dirs as string[]) {
+      const r = deduplicateDirectory(dir, action);
+      result.scannedFiles += r.scannedFiles;
+      result.duplicateCount += r.duplicateCount;
+      result.trashedCount += r.trashedCount;
+      result.logs.push(...r.logs);
+    }
     res.json({ status: 'done', ...result });
   });
 
@@ -4683,20 +4406,6 @@ async function startServer() {
     res.json(data);
   });
 
-  app.post('/api/version/channel', async (req, res) => {
-    const active = getActiveUser();
-    if (!active || active.role !== 'admin') {
-      return res.status(403).json({ error: 'Administrator privileges required.' });
-    }
-    const channel: 'stable' | 'nightly' =
-      req.body?.channel === 'stable' ? 'stable' : 'nightly';
-    const currentSettings = readJson<any>(SETTINGS_FILE, {});
-    writeJson(SETTINGS_FILE, { ...currentSettings, update_channel: channel });
-    versionCacheByChannel.stable = { data: null, ts: 0 };
-    versionCacheByChannel.nightly = { data: null, ts: 0 };
-    const info = await resolveVersionInfo(channel, true);
-    res.json({ ok: true, channel, info });
-  });
 
   app.post('/api/version/update', async (req, res) => {
     const active = getActiveUser();
@@ -5966,24 +5675,6 @@ async function startServer() {
     return res.status(400).json({ ok: false, error: 'Unknown action' });
   });
 
-  // ---- v2.0 SMTP Test Email ----
-  app.post('/api/settings/email/test', (req, res) => {
-    const settings = readJson<any>(SETTINGS_FILE, {});
-    const host = String(settings.smtp_host || '').trim();
-    const port = String(settings.smtp_port || '').trim();
-    const user = String(settings.smtp_user || '').trim();
-    const to = String(req.body?.to || user || '').trim();
-    if (!host || !port) {
-      return res.status(400).json({ ok: false, error: 'Configure and save SMTP Host and Port first.' });
-    }
-    if (!to) {
-      return res.status(400).json({ ok: false, error: 'Enter a recipient address or SMTP Username.' });
-    }
-    res.json({
-      ok: true,
-      message: `SMTP test payload validated for ${to} via ${host}:${port}.`,
-    });
-  });
 
   // ---- Web Push Notifications ----
   app.get('/api/notifications/vapid-public-key', (_req, res) => {
@@ -6155,57 +5846,8 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
     }
   });
 
-  app.get('/api/server/export-jellyfin-plugin', async (_req, res) => {
-    const active = getActiveUser();
-    if (!active || active.role !== 'admin') {
-      return res.status(403).json({ error: 'Administrator privileges required.' });
-    }
-    const bundleSourceRoot = fs.existsSync(path.join(BUNDLE_ROOT, 'jellyfin-plugin'))
-      ? BUNDLE_ROOT
-      : process.cwd();
-    const pluginDir = path.join(bundleSourceRoot, 'jellyfin-plugin');
-    if (!fs.existsSync(pluginDir)) {
-      return res.status(404).json({ error: 'Jellyfin plugin directory not found.' });
-    }
-    try {
-      const outZip = path.join(os.tmpdir(), 'MediaGrabber-Jellyfin-Edition.zip');
-      const pyBin = resolveExecutable('python3') || resolveExecutable('python');
-      if (pyBin) {
-        const pyScript = `
-import os, sys, zipfile
-out_zip = sys.argv[1]
-src_dir = sys.argv[2]
-skip_dirs = {'node_modules', 'dist', '.git', 'bin', 'obj'}
-with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
-    for root, dirs, files in os.walk(src_dir):
-        dirs[:] = [d for d in dirs if d not in skip_dirs]
-        for f in files:
-            if f == '.env':
-                continue
-            fp = os.path.join(root, f)
-            arcname = os.path.relpath(fp, src_dir)
-            zf.write(fp, arcname)
-`;
-        await execFileAsync(pyBin, ['-c', pyScript, outZip, pluginDir], {
-          cwd: bundleSourceRoot,
-          timeout: 15000,
-        });
-      } else if (IS_WINDOWS) {
-        const psBin = resolveExecutable('pwsh') || resolveExecutable('powershell') || 'powershell.exe';
-        await execFileAsync(
-          psBin,
-          ['-NoProfile', '-Command', `Compress-Archive -Path '${pluginDir.replace(/'/g, "''")}\\*' -DestinationPath '${outZip.replace(/'/g, "''")}' -Force`],
-          { cwd: bundleSourceRoot, timeout: 30000 }
-        );
-      } else {
-        throw new Error('python3 is required to package Jellyfin plugin archive.');
-      }
-      res.setHeader('Content-Type', 'application/zip');
-      return res.download(outZip, 'MediaGrabber-Jellyfin-Edition.zip');
-    } catch (err: any) {
-      res.status(500).json({ error: err?.message || 'Failed to package Jellyfin plugin repository' });
-    }
-  });
+  // The Jellyfin plugin (jellyfin-plugin/) is kept in the repo for later use but is not
+  // offered by the app; it was the original project's plugin.
 
   const httpServer = http.createServer(app);
 

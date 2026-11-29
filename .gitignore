@@ -6,3 +6,9 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# Local build/test output
+dev-dist/
+logs/
+# A server run with --data-dir <name> inside the checkout
+.mediagrabber/

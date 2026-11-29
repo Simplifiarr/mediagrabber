@@ -25,6 +25,7 @@ const FORK_RELEASES: NightlyReleaseNote[] = [
       'Simplified for a home Jellyfin setup and laid out like Simplifiarr: a Home page with YouTube and Spotify feeds, Jellyfin-ready files, and download fixes. Updates come only from Simplifiarr/mediagrabber.',
     items: [
       { kind: 'new', text: 'Library folders and tags: drives with a folder per tag (YouTube, Movies, TV, Music Videos, Music, Audiobooks, Podcasts and custom tags), a default drive per tag, and Import from Simplifiarr. Every grab and feed picks a tag, which sets the folder, the format and the Jellyfin layout.' },
+      { kind: 'new', text: 'Utilities: Organize a library folder (preview, then apply) puts MediaGrabber downloads into the fork layout; duplicate cleanup only ever touches files MediaGrabber downloaded.' },
       { kind: 'new', text: 'Setup wizard and Settings follow the new layout, with step-by-step instructions for sign-in cookies and phone alerts.' },
       { kind: 'new', text: 'Home page: "Grab a link" box plus one card per followed feed, with Saved markers, one-click downloads and an Auto-grab switch per feed.' },
       { kind: 'new', text: 'Spotify feeds: follow playlists (no key needed) and artists (free Spotify Client ID/Secret), checked every 15 minutes with YouTube channels.' },
@@ -36,282 +37,6 @@ const FORK_RELEASES: NightlyReleaseNote[] = [
       { kind: 'fix', text: 'Spotify file names no longer end in ".{ext}.mp3".' },
       { kind: 'fix', text: 'Music is named Artist/Album/NN - Title like Simplifiarr; feed cards show their name on phones; the Windows installer picks Python 3.10+ and installs Deno.' },
       { kind: 'fix', text: 'Updating no longer drops the build tools, which left the old server running after an update.' },
-    ],
-  },
-];
-
-const NIGHTLY_RELEASES: NightlyReleaseNote[] = [
-  {
-    version: 'v2.1',
-    channel: 'Full Stable Release',
-    date: '2026-11-24',
-    summary:
-      'Final v2.1 release promoting all v2.1-pre1 & v2.1-pre2 capabilities to mediagrabber with Keyboard Shortcuts, npm package publishing, Ubuntu App Store (Snapcraft + .deb), dedicated WINDOWS.md & LINUX.md guides, and stability fixes.',
-    items: [
-      {
-        kind: 'new',
-        text: 'Added global Keyboard Shortcuts (/, Ctrl/Cmd+K search, N new grab, Ctrl/Cmd+Enter submit, 1–4 switch views, R refresh, ? open Shortcuts reference, Esc close active modal).',
-      },
-      {
-        kind: 'new',
-        text: 'Prepared public npm CLI package (npm install -g mediagrabber) with executable server.cjs entry, global package path resolution, and Ubuntu App Store packaging (snap/snapcraft.yaml + deploy/build-deb.sh + .desktop launcher).',
-      },
-      {
-        kind: 'new',
-        text: 'Added dedicated WINDOWS.md and LINUX.md documentation plus complete v2.1 feature handoff in HANDOFF.md.',
-      },
-      {
-        kind: 'fix',
-        text: 'Fixed first-install onboarding on Windows & Linux to open directly in the Setup Guide with zero pre-saved accounts, fixed install-windows.ps1 / start-windows.bat / @yao-pkg/pkg Node 22 .exe builds, and made yt-dlp, spotdl, gallery-dl, and FFmpeg mandatory in installers.',
-      },
-    ],
-  },
-  {
-    version: 'v2.1-pre2',
-    channel: 'Nightly Pre-Release',
-    date: '2026-11-24',
-    summary:
-      'Live SSE download log streaming, automated scheduled SHA-256 duplicate cleanup, custom per-site naming templates, and bandwidth rate throttling across Windows 10/11 and Linux.',
-    items: [
-      {
-        kind: 'new',
-        text: 'Added real-time Live Log Streaming via Server-Sent Events (/api/log/:jobId/stream) with live stream status, keepalive pings, and auto-scroll toggle in the Queue log modal.',
-      },
-      {
-        kind: 'new',
-        text: 'Added Automated Duplicate Cleanup Scheduler (Off / Daily / Weekly) using chunked SHA-256 hashing across YouTube, Music, and Gallery roots, plus a 1-click Run All Libraries Now trigger.',
-      },
-      {
-        kind: 'new',
-        text: 'Added Custom Per-Site Naming Templates for yt-dlp (YouTube/YT Music), spotdl (Spotify), and gallery-dl (Instagram/TikTok/X) wired into Linux grab, Windows grab.ps1, and direct fallback.',
-      },
-      {
-        kind: 'new',
-        text: 'Added configurable Bandwidth Limit (--limit-rate, e.g. 2M, 5M, 10M, 25M, or custom) in Settings for yt-dlp and gallery-dl across both Windows and Linux.',
-      },
-      {
-        kind: 'security',
-        text: 'Validated custom naming templates against path traversal (..) and shell operators, enforced admin guards on deduplication routes, and protected log streams with authentication checks.',
-      },
-    ],
-  },
-  {
-    version: 'v2.1-pre1',
-    channel: 'Nightly Pre-Release',
-    date: '2026-11-24',
-    summary:
-      'Standalone Windows (.exe) and Linux binaries, persistent concurrency queue, cookies.txt upload/paste, YouTube RSS Auto-Grab, Subtitle/SponsorBlock/Playlist toggles, Pre-Flight Dependency Updater, and Nightly branch alignment across Windows & Linux.',
-    items: [
-      {
-        kind: 'new',
-        text: 'Added standalone Windows (.exe) and Linux (linux-x64) executable builds via esbuild + pkg, bundled grab/grab.ps1 extraction, --open browser flag, and OS-aware binary self-updating.',
-      },
-      {
-        kind: 'new',
-        text: 'Added persistent queue.json storage (survives restarts/updates) and configurable Max Concurrent Downloads (1–8) worker scheduling across Windows and Linux.',
-      },
-      {
-        kind: 'new',
-        text: 'Added in-UI Netscape cookies.txt upload, paste, status inspection, and clear actions for YouTube and Gallery extractors inside Settings.',
-      },
-      {
-        kind: 'new',
-        text: 'Added YouTube RSS Auto-Grab per followed channel (Video/Audio toggle, 15m background poller, archive deduplication, and Check Now button) in the sidebar.',
-      },
-      {
-        kind: 'new',
-        text: 'Added per-grab Embed Subtitles, SponsorBlock, and Single Video vs. Full Playlist toggles on the Queue submit card wired to grab (Linux), grab.ps1 (Windows), and yt-dlp fallback.',
-      },
-      {
-        kind: 'new',
-        text: 'Added Pre-Flight Dependency Health Check & 1-Click Extractor Updater (yt-dlp, spotdl, gallery-dl, FFmpeg, Deno, grab/grab.ps1) in Utilities → Server Manager.',
-      },
-      {
-        kind: 'fix',
-        text: 'Fixed Version Manager and auto-updater channel branch tracking: Nightly remembers mediagrabber-nightly and Full Releases track mediagrabber, replacing old 2.0-app links.',
-      },
-    ],
-  },
-  {
-    version: 'v2.0-pre8',
-    channel: 'Nightly Pre-Release',
-    date: '2026-11-24',
-    summary:
-      'Added full Windows 10 & Windows 11 server support (grab.ps1, PowerShell installer, batch launcher, WinGet/FFmpeg/yt-dlp PATH resolution) plus dynamic OS platform tags (-Linux, -Windows11, -Windows10) on the running version badge.',
-    items: [
-      {
-        kind: 'new',
-        text: 'Added Windows 10 & Windows 11 support: native PowerShell wrapper (grab.ps1), auto-installer (deploy/install-windows.ps1), one-click launcher (deploy/start-windows.bat), and %LOCALAPPDATA%/User media directory defaults.',
-      },
-      {
-        kind: 'new',
-        text: 'Version badge, /healthz, and /api/version/info now automatically append -Linux, -Windows11, or -Windows10 based on the host operating system.',
-      },
-      {
-        kind: 'fix',
-        text: 'Made auto-updater, zip packaging, PATH lookups, process cancellation (taskkill on Windows), and System Info cross-platform across Linux and Windows.',
-      },
-    ],
-  },
-  {
-    version: 'v2.0-pre7-fix4',
-    channel: 'Nightly Pre-Release',
-    date: '2026-11-24',
-    summary:
-      'High-resolution vector-rendered MediaGrabber logo banner, complete main README with Linux platforms/dependencies/grab CLI setup, and Jellyfin Downloader inline API key configuration.',
-    items: [
-      {
-        kind: 'fix',
-        text: 'Generated 1200×675 high-resolution Web UI MediaGrabber logo across README.md and Jellyfin plugin, plus full Linux platforms, dependencies, and grab wrapper setup docs.',
-      },
-      {
-        kind: 'fix',
-        text: 'Fixed API Token generation form submission, inline error handling, admin store persistence, and plain-HTTP clipboard copy fallback in Account Settings.',
-      },
-      {
-        kind: 'new',
-        text: 'Added inline Server URL & API Key configuration drawer directly inside the Jellyfin Downloader page plus MediaGrabber logo branding, descriptions, and copyable repository URL.',
-      },
-      {
-        kind: 'security',
-        text: 'Enforced admin role checks on token management routes and prevented background user updates from clearing freshly generated keys before copy.',
-      },
-    ],
-  },
-  {
-    version: 'v2.0-pre7',
-    channel: 'Nightly Pre-Release',
-    date: '2026-11-24',
-    summary:
-      'MediaGrabber - Jellyfin Edition companion plugin (Jellyfin 10.8–10.11+), API key-gated Jellyfin downloader bridge, and Settings/Utilities plugin repository export.',
-    items: [
-      {
-        kind: 'new',
-        text: 'Added MediaGrabber - Jellyfin Edition plugin repository (jellyfin-plugin/) supporting Jellyfin 10.8, 10.9, 10.10, and 10.11+ with CI workflow and manifest.json.',
-      },
-      {
-        kind: 'security',
-        text: 'Added API key-authenticated Jellyfin bridge (/api/jellyfin/verify, /grab, /queue, /cancel, /retry) requiring a valid download/admin MediaGrabber API key.',
-      },
-      {
-        kind: 'new',
-        text: 'Added Jellyfin Plugin (.zip) export & repository URL copy card in Settings → Media Server Integrations and Utilities → Server Manager.',
-      },
-    ],
-  },
-  {
-    version: 'v2.0-pre6',
-    channel: 'Nightly Pre-Release',
-    date: '2026-11-24',
-    summary:
-      'Release channel selector (Full Releases vs Nightly Pre-Releases), interactive TopBar Changelog viewer, 2.0-app default branch alignment, and Linux auto-installer upgrades.',
-    items: [
-      {
-        kind: 'new',
-        text: 'Added ChangelogModal accessible by clicking the version badge in the TopBar.',
-      },
-      {
-        kind: 'new',
-        text: 'Added Full Releases vs Nightly Pre-Releases channel selector in Version Manager & auto-updater.',
-      },
-      {
-        kind: 'new',
-        text: 'Updated Linux auto-installer (deploy/install-linux.sh) with --stable / --nightly flags and interactive channel selection.',
-      },
-      {
-        kind: 'fix',
-        text: 'Aligned updater and GitHub branch references to 2.0-app and installed dependencies with --no-package-lock --legacy-peer-deps.',
-      },
-    ],
-  },
-  {
-    version: 'v2.0-pre5',
-    channel: 'Nightly Pre-Release',
-    date: '2026-11-24',
-    summary:
-      'Jellyfin-style Setup Wizard, outgoing webhooks, stale download auto-cleanup, in-browser HTTP range player, stats overview, and nightly updater improvements.',
-    items: [
-      {
-        kind: 'new',
-        text: '5-step Setup Wizard (Quick Start Guide) with non-destructive admin creation that always preserves existing accounts.',
-      },
-      {
-        kind: 'new',
-        text: 'Direct "Open in Authenticator App" link (otpauth://), Copy 2FA Link, and copyable setup key alongside 2FA QR codes.',
-      },
-      {
-        kind: 'new',
-        text: 'Outgoing webhooks on job completion and failure with auto-formatting for Discord, Slack, and JSON/ntfy/Shortcuts + Test button.',
-      },
-      {
-        kind: 'new',
-        text: 'Configurable stale download auto-cleanup janitor (default 120m) plus manual Clean Stale Jobs trigger in Utilities.',
-      },
-      {
-        kind: 'new',
-        text: 'In-browser media player modal with HTTP 206 byte-range streaming for smooth iOS/iPad video & audio preview.',
-      },
-      {
-        kind: 'new',
-        text: 'Library & download stats tab under Utilities showing 24h/7d totals, success rate, source breakdown, and storage sizes.',
-      },
-      {
-        kind: 'fix',
-        text: 'Nightly-aware updater parses pre/nightly/rc/fix tags accurately, pulls the active branch, and uses --no-package-lock --legacy-peer-deps.',
-      },
-      {
-        kind: 'security',
-        text: 'Admin-only guards on global server settings updates and server-side webhook URL validation blocking local metadata targets.',
-      },
-    ],
-  },
-  {
-    version: 'v2.0-pre4',
-    channel: 'Nightly Pre-Release',
-    date: '2026-11-23',
-    summary:
-      'Health monitoring endpoint, signed temporary device downloads, and YouTube RSS channel feeds in the sidebar.',
-    items: [
-      {
-        kind: 'new',
-        text: 'GET /healthz endpoint reporting uptime, active child processes, and queue status.',
-      },
-      {
-        kind: 'new',
-        text: 'Signed 1-hour "Send to Device" download links and QR codes for direct iOS/iPad Files app saving.',
-      },
-      {
-        kind: 'new',
-        text: 'YouTube RSS sidebar feed supporting @handles and channel IDs with 1-click queueing.',
-      },
-    ],
-  },
-  {
-    version: 'v2.0-pre3fix',
-    channel: 'Nightly Pre-Release',
-    date: '2026-11-22',
-    summary: 'Web Push notification delivery fixes, PWA badges, and version tag detection.',
-    items: [
-      {
-        kind: 'fix',
-        text: 'Fixed VAPID Web Push subscriptions and background job completion / update notifications.',
-      },
-      {
-        kind: 'fix',
-        text: 'Improved GitHub tag and release comparison across pre-release and -fix suffixes.',
-      },
-    ],
-  },
-  {
-    version: 'v2.0-pre2',
-    channel: 'Nightly Pre-Release',
-    date: '2026-11-20',
-    summary: 'Multi-user auth, TOTP 2FA, scheduled downloads, API tokens, and Netwatch integration.',
-    items: [
-      {
-        kind: 'new',
-        text: 'Added account authentication, 2FA verification, API token scopes, scheduled grabs, and server bundle export.',
-      },
     ],
   },
 ];
@@ -388,7 +113,7 @@ export const ChangelogModal: React.FC<{
               </span>
             </div>
             <p className="text-xs mt-1" style={{ color: 'var(--mg-muted)' }}>
-              Changes in your fork, followed by the original project&apos;s release history.
+              Changes in this fork. The original project&apos;s history is on its GitHub page.
               {versionInfo?.update_available
                 ? ` An update from your fork is available${versionInfo.latest_message ? `: ${versionInfo.latest_message}` : ''}. Install it from Utilities → Version Manager or the updater script.`
                 : ' You are up to date with your fork.'}
@@ -406,7 +131,7 @@ export const ChangelogModal: React.FC<{
         </div>
 
         <div className="flex flex-col gap-3">
-          {[...FORK_RELEASES, ...NIGHTLY_RELEASES].map((release, index) => {
+          {FORK_RELEASES.map((release) => {
             const normalizedCurrent = currentVersion
               .trim()
               .replace(/-(?:linux|windows11|windows10|windows|macos|darwin)$/i, '')
@@ -414,14 +139,8 @@ export const ChangelogModal: React.FC<{
             const isCurrent =
               release.version.toLowerCase() === currentVersion.trim().toLowerCase() ||
               release.version.toLowerCase() === normalizedCurrent;
-            const isFirstUpstream = index === FORK_RELEASES.length;
             return (
               <React.Fragment key={release.version}>
-              {isFirstUpstream && (
-                <h3 className="text-xs font-semibold mt-2" style={{ color: 'var(--mg-muted)' }}>
-                  Original project (ai-mayhemyt/mediagrabber), not installed from here
-                </h3>
-              )}
               <section
                 className="p-4 rounded-xl border flex flex-col gap-2.5"
                 style={{

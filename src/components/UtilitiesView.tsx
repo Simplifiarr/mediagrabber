@@ -28,6 +28,8 @@ import {
 import {
   ArchiveEntry,
   DependencyHealthReport,
+  LibraryDrive,
+  LibraryTagInfo,
   MediaFileItem,
   NetwatchStatus,
   RadioStation,
@@ -93,16 +95,19 @@ export const UtilitiesView: React.FC<UtilitiesViewProps> = ({
   const isAdmin = currentUser?.role === 'admin';
   const [activeTab, setActiveTab] = useState<UtilityTab>(isAdmin ? 'library' : 'batch');
 
-  // Reorganize & Tmp Reorder
-  const [reorgLogs, setReorgLogs] = useState<string[]>(['Waiting to start...']);
+  // Organize a library folder (tag + drive)
+  const [reorgLogs, setReorgLogs] = useState<string[]>(['Pick a tag, then Preview.']);
   const [reorgRunning, setReorgRunning] = useState(false);
-  const [reorgExtraPath, setReorgExtraPath] = useState('');
-  const [tmpLogs, setTmpLogs] = useState<string[]>(['Waiting to start...']);
-  const [tmpRunning, setTmpRunning] = useState(false);
-  const [tmpTarget, setTmpTarget] = useState('');
+  const [libs, setLibs] = useState<{ tags: LibraryTagInfo[]; drives: LibraryDrive[]; defaults: Record<string, string> }>({
+    tags: [],
+    drives: [],
+    defaults: {},
+  });
+  const [orgTag, setOrgTag] = useState('youtube');
+  const [orgDrive, setOrgDrive] = useState('');
 
-  // Deduplicate
-  const [dedupTarget, setDedupTarget] = useState('/tmp/mediagrabber-workspace/YouTube');
+  // Deduplicate (empty = all library folders)
+  const [dedupTarget, setDedupTarget] = useState('');
   const [dedupLogs, setDedupLogs] = useState<string[]>(['Ready to scan target folder for SHA-256 duplicates.']);
   const [dedupBusy, setDedupBusy] = useState(false);
   const [autoDedupSchedule, setAutoDedupSchedule] = useState<'off' | 'daily' | 'weekly'>('off');
@@ -292,7 +297,6 @@ export const UtilitiesView: React.FC<UtilitiesViewProps> = ({
     }
   };
 
-  const [switchingChannel, setSwitchingChannel] = useState(false);
 
   const checkForVersionUpdate = async (overrideChannel?: 'stable' | 'nightly') => {
     setCheckingVersion(true);
@@ -313,31 +317,6 @@ export const UtilitiesView: React.FC<UtilitiesViewProps> = ({
       }
     } finally {
       setCheckingVersion(false);
-    }
-  };
-
-  const handleChangeReleaseChannel = async (channel: 'stable' | 'nightly') => {
-    setSwitchingChannel(true);
-    try {
-      const res = await fetch('/api/version/channel', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ channel }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        onNotify('error', data.error || 'Could not switch release channel.');
-        return;
-      }
-      if (data.info) setVersionInfo(data.info as VersionInfo);
-      onNotify(
-        'success',
-        `Update channel set to ${channel === 'stable' ? 'Full Releases (Stable)' : 'Nightly Pre-Releases'}.`
-      );
-    } catch {
-      onNotify('error', 'Failed to save release channel.');
-    } finally {
-      setSwitchingChannel(false);
     }
   };
 
@@ -396,16 +375,25 @@ export const UtilitiesView: React.FC<UtilitiesViewProps> = ({
     fetch('/api/settings')
       .then((r) => (r.ok ? r.json() : null))
       .then((s) => {
-        if (s?.yt_base_path) {
-          setDedupTarget(s.yt_base_path);
-          setEditorFolder(s.yt_base_path);
-        }
         if (s?.auto_dedup_schedule) {
           setAutoDedupSchedule(s.auto_dedup_schedule);
         }
         if (s?.auto_dedup_last_summary) {
           setAutoDedupSummary(s.auto_dedup_last_summary);
         }
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    fetch('/api/libraries')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!d) return;
+        setLibs({ tags: d.tags || [], drives: d.drives || [], defaults: d.defaults || {} });
+        // Metadata editor starts in the YouTube tag's default folder.
+        const yt = (d.drives || []).find((x: LibraryDrive) => x.name === d.defaults?.youtube);
+        if (yt?.paths?.youtube) setEditorFolder(yt.paths.youtube);
       })
       .catch(() => {});
   }, []);
@@ -431,44 +419,59 @@ export const UtilitiesView: React.FC<UtilitiesViewProps> = ({
     };
   }, []);
 
-  const handleReorganize = async () => {
-    setReorgRunning(true);
-    try {
-      await fetch('/api/reorganize', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(reorgExtraPath.trim() ? { path: reorgExtraPath.trim() } : {}),
-      });
-      const res = await fetch('/api/reorganize-logs');
-      const data = await res.json();
-      setReorgLogs(data.logs || []);
-      onNotify('success', 'Library reorganization completed.');
-      onStorageRefresh();
-    } catch {
-      onNotify('error', 'Failed to reorganize library');
-    } finally {
-      setReorgRunning(false);
+  const organizableTags = libs.tags.filter((t) => t.layout === 'episode' || t.layout === 'album');
+  const orgDrives = libs.drives.filter((d) => d.enabled !== false && String(d.paths?.[orgTag] || '').trim());
+
+  const handleOrganize = async (apply: boolean) => {
+    const run = async () => {
+      setReorgRunning(true);
+      try {
+        const res = await fetch('/api/reorganize', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ tag: orgTag, drive: orgDrive, apply }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          onNotify('error', data.error || 'Could not organize that folder.');
+          return;
+        }
+        // The script runs in the background; follow its log until it finishes.
+        for (let i = 0; i < 600; i++) {
+          const r = await fetch('/api/reorganize-logs');
+          const st = await r.json().catch(() => ({}));
+          setReorgLogs(st.logs || []);
+          if (st.status !== 'running') break;
+          await new Promise((ok) => setTimeout(ok, 1000));
+        }
+        onNotify('success', apply ? 'Folder organized.' : 'Preview ready.');
+        if (apply) onStorageRefresh();
+      } catch {
+        onNotify('error', 'Organize request failed.');
+      } finally {
+        setReorgRunning(false);
+      }
+    };
+    if (apply) {
+      const label = libs.tags.find((t) => t.id === orgTag)?.label || orgTag;
+      onConfirm(
+        'Organize library folder',
+        `MediaGrabber's downloads in the ${label} folder will be moved into the layout shown in the preview. Files from other tools are not touched.`,
+        run
+      );
+    } else {
+      await run();
     }
   };
 
-  const handleTmpReorder = async () => {
-    setTmpRunning(true);
-    try {
-      await fetch('/api/tmp-reorder', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(tmpTarget.trim() ? { path: tmpTarget.trim() } : {}),
-      });
-      const res = await fetch('/api/tmp-reorder-logs');
-      const data = await res.json();
-      setTmpLogs(data.logs || []);
-      onNotify('success', 'Tmp reorder pass completed.');
-      onStorageRefresh();
-    } catch {
-      onNotify('error', 'Failed to reorder tmp files');
-    } finally {
-      setTmpRunning(false);
-    }
+  const saveAutoDedupSchedule = async (value: 'off' | 'daily' | 'weekly') => {
+    setAutoDedupSchedule(value);
+    const res = await fetch('/api/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ auto_dedup_schedule: value }),
+    });
+    if (!res.ok) onNotify('error', 'Could not save the auto-cleanup schedule.');
   };
 
   const handleDedup = async (action: 'scan' | 'delete') => {
@@ -503,7 +506,7 @@ export const UtilitiesView: React.FC<UtilitiesViewProps> = ({
     if (action === 'delete') {
       onConfirm(
         'Move Duplicate Files to Trash',
-        `Exact SHA-256 duplicates in ${dedupTarget} will be moved to duplicates_trash while keeping the largest copy.`,
+        `Exact duplicates among MediaGrabber's downloads in ${dedupTarget || 'all library folders'} will be moved to duplicates_trash, keeping the largest copy. Files from other tools are never touched.`,
         run
       );
     } else {
@@ -932,30 +935,72 @@ export const UtilitiesView: React.FC<UtilitiesViewProps> = ({
               <div>
                 <h2 className="font-display text-sm font-semibold flex items-center gap-2">
                   <FolderSync className="w-4 h-4" />
-                  <span>Reorganize Files</span>
+                  <span>Organize a library folder</span>
                 </h2>
                 <p className="text-xs mt-1" style={{ color: 'var(--mg-muted)' }}>
-                  Scan configured library paths and /var/lib/mediagrabber folders to align media files into Uploader/Year or Artist/Album folders.
+                  Moves MediaGrabber&apos;s downloads in a tag&apos;s folder into the fork&apos;s layout: Show → Season &lt;Year&gt; with
+                  .nfo files for YouTube/TV-style tags, Artist → Album with tags and cover art for Music. Only files with
+                  MediaGrabber&apos;s .info.json are moved; files from other tools are left alone. Preview first, then Apply.
                 </p>
               </div>
-              <button
-                type="button"
-                disabled={reorgRunning}
-                onClick={handleReorganize}
-                className="px-4 py-2 rounded-lg text-xs font-semibold text-white whitespace-nowrap shrink-0 disabled:opacity-50"
-                style={{ backgroundColor: 'var(--mg-accent)' }}
-              >
-                {reorgRunning ? 'Running...' : 'Start Reorganize'}
-              </button>
             </div>
-            <input
-              type="text"
-              value={reorgExtraPath}
-              onChange={(e) => setReorgExtraPath(e.target.value)}
-              placeholder="Optional extra /var or library directory to include (e.g. /var/mediagrabber)"
-              className="w-full px-3 py-2 rounded-lg border text-xs font-mono outline-none"
-              style={{ backgroundColor: 'var(--mg-bg)', borderColor: 'var(--mg-border)', color: 'var(--mg-text)' }}
-            />
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={orgTag}
+                onChange={(e) => {
+                  setOrgTag(e.target.value);
+                  setOrgDrive('');
+                }}
+                aria-label="Tag to organize"
+                className="px-3 py-2 rounded-lg border text-xs outline-none"
+                style={{ backgroundColor: 'var(--mg-bg)', borderColor: 'var(--mg-border)', color: 'var(--mg-text)' }}
+              >
+                {organizableTags.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.label}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={orgDrive}
+                onChange={(e) => setOrgDrive(e.target.value)}
+                aria-label="Drive"
+                className="px-3 py-2 rounded-lg border text-xs outline-none"
+                style={{ backgroundColor: 'var(--mg-bg)', borderColor: 'var(--mg-border)', color: 'var(--mg-text)' }}
+              >
+                <option value="">{libs.defaults[orgTag] ? `${libs.defaults[orgTag]} (default)` : 'Default drive'}</option>
+                {orgDrives
+                  .filter((d) => d.name !== libs.defaults[orgTag])
+                  .map((d) => (
+                    <option key={d.name} value={d.name}>
+                      {d.name}
+                    </option>
+                  ))}
+              </select>
+              <span className="text-[11px] font-mono truncate" style={{ color: 'var(--mg-muted)' }}>
+                {(libs.drives.find((d) => d.name === (orgDrive || libs.defaults[orgTag]))?.paths || {})[orgTag] || 'No folder set for this tag'}
+              </span>
+              <div className="flex gap-2 ml-auto">
+                <button
+                  type="button"
+                  disabled={reorgRunning}
+                  onClick={() => void handleOrganize(false)}
+                  className="px-4 py-2 rounded-lg border text-xs font-medium whitespace-nowrap disabled:opacity-50"
+                  style={{ borderColor: 'var(--mg-border)', color: 'var(--mg-text)' }}
+                >
+                  {reorgRunning ? 'Running...' : 'Preview'}
+                </button>
+                <button
+                  type="button"
+                  disabled={reorgRunning}
+                  onClick={() => void handleOrganize(true)}
+                  className="px-4 py-2 rounded-lg text-xs font-semibold text-white whitespace-nowrap disabled:opacity-50"
+                  style={{ backgroundColor: 'var(--mg-accent)' }}
+                >
+                  Apply
+                </button>
+              </div>
+            </div>
             <pre
               className="p-3 rounded-lg border text-xs font-mono overflow-x-auto max-h-48 whitespace-pre-wrap"
               style={{ backgroundColor: 'var(--mg-bg)', borderColor: 'var(--mg-border)', color: 'var(--mg-muted)' }}
@@ -975,19 +1020,30 @@ export const UtilitiesView: React.FC<UtilitiesViewProps> = ({
                   <span>Deduplicate Files (SHA-256)</span>
                 </h2>
                 <p className="text-xs mt-1" style={{ color: 'var(--mg-muted)' }}>
-                  Identify exact byte-identical files in a library folder, keeping the largest copy and trashing duplicates.
+                  Finds exact byte-identical copies among files MediaGrabber downloaded, keeps the largest and moves the rest to duplicates_trash. Files from other tools (Simplifiarr, Sonarr…) are never checked or moved. Leave the folder empty to check all library folders.
                 </p>
               </div>
-              <span className="text-[11px] font-mono" style={{ color: 'var(--mg-muted)' }}>
-                Auto-Cleanup: {autoDedupSchedule === 'off' ? 'Off' : autoDedupSchedule === 'daily' ? 'Daily' : 'Weekly'}
-                {autoDedupSummary ? ` · ${autoDedupSummary}` : ''}
-              </span>
+              <label className="flex items-center gap-2 text-[11px]" style={{ color: 'var(--mg-muted)' }}>
+                <span>Automatic cleanup</span>
+                <select
+                  value={autoDedupSchedule}
+                  onChange={(e) => void saveAutoDedupSchedule(e.target.value as 'off' | 'daily' | 'weekly')}
+                  className="px-2 py-1 rounded-md border text-[11px] outline-none"
+                  style={{ backgroundColor: 'var(--mg-bg)', borderColor: 'var(--mg-border)', color: 'var(--mg-text)' }}
+                >
+                  <option value="off">Off</option>
+                  <option value="daily">Daily</option>
+                  <option value="weekly">Weekly</option>
+                </select>
+                {autoDedupSummary ? <span className="font-mono">{autoDedupSummary}</span> : null}
+              </label>
             </div>
             <div className="flex flex-col sm:flex-row gap-2.5">
               <input
                 type="text"
                 value={dedupTarget}
                 onChange={(e) => setDedupTarget(e.target.value)}
+                placeholder="All library folders (or paste one folder)"
                 className="flex-1 px-3 py-2 rounded-lg border text-xs font-mono outline-none"
                 style={{ backgroundColor: 'var(--mg-bg)', borderColor: 'var(--mg-border)', color: 'var(--mg-text)' }}
               />
@@ -1017,45 +1073,6 @@ export const UtilitiesView: React.FC<UtilitiesViewProps> = ({
             </pre>
           </section>
 
-          <section
-            className="p-5 rounded-xl border flex flex-col gap-3"
-            style={{ backgroundColor: 'var(--mg-card)', borderColor: 'var(--mg-border)' }}
-          >
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="font-display text-sm font-semibold flex items-center gap-2">
-                  <FolderInput className="w-4 h-4" />
-                  <span>Tmp Reorder</span>
-                </h2>
-                <p className="text-xs mt-1" style={{ color: 'var(--mg-muted)' }}>
-                  Recover orphaned downloads from workspace, /var, and library tmp directories into your configured final folders.
-                </p>
-              </div>
-              <button
-                type="button"
-                disabled={tmpRunning}
-                onClick={handleTmpReorder}
-                className="px-4 py-2 rounded-lg text-xs font-semibold text-white whitespace-nowrap shrink-0"
-                style={{ backgroundColor: 'var(--mg-accent)' }}
-              >
-                {tmpRunning ? 'Reordering...' : 'Reorder Tmp Files'}
-              </button>
-            </div>
-            <input
-              type="text"
-              value={tmpTarget}
-              onChange={(e) => setTmpTarget(e.target.value)}
-              placeholder="Optional extra /var or temp directory (e.g. /var/tmp/mediagrabber)"
-              className="w-full px-3 py-2 rounded-lg border text-xs font-mono outline-none"
-              style={{ backgroundColor: 'var(--mg-bg)', borderColor: 'var(--mg-border)', color: 'var(--mg-text)' }}
-            />
-            <pre
-              className="p-3 rounded-lg border text-xs font-mono overflow-x-auto max-h-44 whitespace-pre-wrap"
-              style={{ backgroundColor: 'var(--mg-bg)', borderColor: 'var(--mg-border)', color: 'var(--mg-muted)' }}
-            >
-              {tmpLogs.join('\n')}
-            </pre>
-          </section>
         </div>
       )}
 
