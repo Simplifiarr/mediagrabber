@@ -2084,7 +2084,8 @@ async function startServer() {
         const directOutBase = hasSubdirs ? targetRoot : outDir;
         args.push('-o', path.join(directOutBase, ytRel), job.url);
       } else if (toolName.includes('spotdl')) {
-        args.push(job.url, '--output', path.join(targetRoot, musicTemplate));
+        // spotdl calls the extension {output-ext}; a plain {ext} would end up in the file name.
+        args.push(job.url, '--output', path.join(targetRoot, musicTemplate.replace(/\{ext\}/g, '{output-ext}')));
       } else {
         args.push('-D', outDir, '--filename', galleryTemplate);
         if (rateLimit) args.push('--limit-rate', rateLimit);
@@ -2807,6 +2808,8 @@ async function startServer() {
       music_naming_template: DEFAULT_MUSIC_NAMING_TEMPLATE,
       gallery_naming_template: DEFAULT_GALLERY_NAMING_TEMPLATE,
       ...s,
+      // Never send the Spotify secret to the browser.
+      spotify_client_secret: s.spotify_client_secret ? '********' : '',
     });
   });
 
@@ -2817,6 +2820,10 @@ async function startServer() {
     }
     const current = readJson<any>(SETTINGS_FILE, {});
     const incoming = { ...(req.body || {}) };
+    // The browser only ever sees a mask for this; keep the stored secret.
+    if (incoming.spotify_client_secret === '********' || incoming.spotify_client_secret === '') {
+      delete incoming.spotify_client_secret;
+    }
     const pathFields = [
       ['yt_base_path', 'YouTube Base Path'],
       ['music_base_path', 'Music Base Path'],
@@ -5049,8 +5056,10 @@ async function startServer() {
     const channels = readJson<YoutubeFeedChannel[]>(YOUTUBE_FEEDS_FILE, []);
     const now = Date.now();
 
+    const withDownloadedFlag = (list: YoutubeFeedVideo[]) =>
+      list.map((v) => ({ ...v, downloaded: isVideoAlreadySeenOrQueued(v.videoId, v.url) }));
     if (!force && ytFeedCache.videos.length > 0 && now - ytFeedCache.ts < 300_000) {
-      return res.json({ channels, videos: ytFeedCache.videos });
+      return res.json({ channels, videos: withDownloadedFlag(ytFeedCache.videos) });
     }
 
     const results = await Promise.all(
@@ -5066,11 +5075,10 @@ async function startServer() {
 
     const videos = results
       .flat()
-      .sort((a, b) => new Date(b.published).getTime() - new Date(a.published).getTime())
-      .slice(0, 30);
+      .sort((a, b) => new Date(b.published).getTime() - new Date(a.published).getTime());
 
     ytFeedCache = { videos, ts: now };
-    res.json({ channels, videos });
+    res.json({ channels, videos: withDownloadedFlag(videos) });
   });
 
   app.post('/api/feeds/youtube/add', async (req, res) => {
@@ -5152,12 +5160,308 @@ async function startServer() {
     res.json({ ok: true, channels: filtered });
   });
 
-  // Poll YouTube Auto-Grab channels every 15 minutes
+  // ---- Spotify feeds ----
+  // Playlists are read from Spotify's public embed page (no key needed).
+  // Artists need the Spotify Web API (free Client ID/Secret from developer.spotify.com),
+  // since that is the only way to see an artist's new releases.
+  interface SpotifyFeed {
+    id: string;
+    kind: 'playlist' | 'artist';
+    title: string;
+    image: string;
+    url: string;
+    addedAt: string;
+    auto_download: boolean;
+    auto_since?: string;
+    last_checked_at?: string;
+    last_error?: string;
+    seen: string[];
+  }
+  interface SpotifyFeedItem {
+    id: string;
+    feedId: string;
+    title: string;
+    subtitle: string;
+    url: string;
+    image: string;
+    date?: string;
+  }
+
+  const SPOTIFY_FEEDS_FILE = path.join(STATE_DIR, 'spotify_feeds.json');
+  const spotifyItemCache = new Map<string, { ts: number; title: string; image: string; items: SpotifyFeedItem[] }>();
+  let spotifyToken: { value: string; expires: number } | null = null;
+
+  function parseSpotifyUrl(raw: string): { kind: 'playlist' | 'artist'; id: string } | null {
+    const m = String(raw || '').trim().match(/(?:open\.spotify\.com\/(?:intl-[a-z]{2}\/)?|spotify:)(playlist|artist)[/:]([A-Za-z0-9]{10,40})/i);
+    if (!m) return null;
+    return { kind: m[1].toLowerCase() as 'playlist' | 'artist', id: m[2] };
+  }
+
+  async function fetchSpotifyPlaylist(id: string) {
+    const resp = await fetch(`https://open.spotify.com/embed/playlist/${encodeURIComponent(id)}`, {
+      headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 'Accept-Language': 'en' },
+      signal: AbortSignal.timeout(20_000),
+    });
+    if (!resp.ok) throw new Error(`Spotify returned HTTP ${resp.status} for this playlist.`);
+    const html = await resp.text();
+    const m = html.match(/<script id="__NEXT_DATA__" type="application\/json">([\s\S]*?)<\/script>/);
+    if (!m) throw new Error('Could not read this playlist from Spotify (is it public?).');
+    const entity = JSON.parse(m[1])?.props?.pageProps?.state?.data?.entity;
+    if (!entity || !Array.isArray(entity.trackList)) throw new Error('This Spotify playlist has no readable tracks.');
+    const images: any[] = entity.visualIdentity?.image || entity.coverArt?.sources || [];
+    const image = [...images].sort((a, b) => (b.maxWidth || b.width || 0) - (a.maxWidth || a.width || 0))[0]?.url || '';
+    const items: SpotifyFeedItem[] = entity.trackList
+      .map((t: any) => {
+        const trackId = String(t.uri || '').split(':').pop() || '';
+        return {
+          id: trackId,
+          feedId: id,
+          title: String(t.title || ''),
+          subtitle: String(t.subtitle || ''),
+          url: `https://open.spotify.com/track/${trackId}`,
+          image,
+        };
+      })
+      .filter((t: SpotifyFeedItem) => t.id);
+    return { title: String(entity.name || entity.title || 'Spotify playlist'), image, items };
+  }
+
+  async function getSpotifyToken(): Promise<string> {
+    if (spotifyToken && spotifyToken.expires > Date.now() + 60_000) return spotifyToken.value;
+    const settings = readJson<any>(SETTINGS_FILE, {});
+    const clientId = String(settings.spotify_client_id || '').trim();
+    const clientSecret = String(settings.spotify_client_secret || '').trim();
+    if (!clientId || !clientSecret) {
+      throw new Error('Following an artist needs a Spotify Client ID and Secret (add them on the Home page under Spotify keys).');
+    }
+    const resp = await fetch('https://accounts.spotify.com/api/token', {
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString('base64')}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: 'grant_type=client_credentials',
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!resp.ok) throw new Error(`Spotify rejected the Client ID/Secret (HTTP ${resp.status}).`);
+    const data: any = await resp.json();
+    spotifyToken = { value: String(data.access_token), expires: Date.now() + Number(data.expires_in || 3600) * 1000 };
+    return spotifyToken.value;
+  }
+
+  async function fetchSpotifyArtist(id: string) {
+    const token = await getSpotifyToken();
+    const get = async (url: string) => {
+      const r = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15_000) });
+      if (!r.ok) throw new Error(`Spotify API returned HTTP ${r.status}.`);
+      return r.json() as Promise<any>;
+    };
+    const artist = await get(`https://api.spotify.com/v1/artists/${encodeURIComponent(id)}`);
+    const albums = await get(
+      `https://api.spotify.com/v1/artists/${encodeURIComponent(id)}/albums?include_groups=album,single&limit=20`
+    );
+    const image = artist.images?.[0]?.url || '';
+    const items: SpotifyFeedItem[] = (albums.items || [])
+      .map((a: any) => ({
+        id: String(a.id),
+        feedId: id,
+        title: String(a.name || ''),
+        subtitle: `${a.album_type === 'single' ? 'Single' : 'Album'} · ${a.release_date || ''}`,
+        url: a.external_urls?.spotify || `https://open.spotify.com/album/${a.id}`,
+        image: a.images?.[0]?.url || image,
+        date: String(a.release_date || ''),
+      }))
+      .sort((a: SpotifyFeedItem, b: SpotifyFeedItem) => String(b.date).localeCompare(String(a.date)));
+    return { title: String(artist.name || 'Spotify artist'), image, items };
+  }
+
+  async function loadSpotifyFeed(feed: Pick<SpotifyFeed, 'id' | 'kind'>, force = false) {
+    const key = `${feed.kind}:${feed.id}`;
+    const cached = spotifyItemCache.get(key);
+    if (!force && cached && Date.now() - cached.ts < 300_000) return cached;
+    const data = feed.kind === 'playlist' ? await fetchSpotifyPlaylist(feed.id) : await fetchSpotifyArtist(feed.id);
+    const entry = { ts: Date.now(), ...data };
+    spotifyItemCache.set(key, entry);
+    return entry;
+  }
+
+  function queueSpotifyJob(item: SpotifyFeedItem, feedTitle: string): void {
+    const jobId = crypto.randomUUID();
+    const job: JobRecord = {
+      job_id: jobId,
+      url: item.url,
+      title: item.title,
+      uploader: item.subtitle || feedTitle,
+      mode: 'audio',
+      options: { playlist_mode: 'single' },
+      engine: 'SPOTIFY',
+      status: 'queued',
+      progress: 0,
+      file: null,
+      thumbnail: item.image || DEFAULT_YT_THUMB,
+      output_dir: null,
+      log: [`[auto-grab] Auto-queued from Spotify feed ${feedTitle}: ${item.title}`],
+      created_at: new Date().toISOString(),
+    };
+    queue.set(jobId, job);
+  }
+
+  let spotifyPollRunning = false;
+  async function pollSpotifyFeeds(): Promise<number> {
+    if (spotifyPollRunning) return 0;
+    spotifyPollRunning = true;
+    let queuedCount = 0;
+    try {
+      const feeds = readJson<SpotifyFeed[]>(SPOTIFY_FEEDS_FILE, []);
+      for (const feed of feeds) {
+        if (!feed.auto_download) continue;
+        try {
+          const data = await loadSpotifyFeed(feed, true);
+          const seen = new Set(feed.seen || []);
+          const since = feed.auto_since ? feed.auto_since.slice(0, 10) : '';
+          for (const item of data.items) {
+            if (seen.has(item.id)) continue;
+            seen.add(item.id);
+            // Artists: only releases dated on or after the day Auto-Grab was turned on.
+            if (feed.kind === 'artist' && since && item.date && item.date < since) continue;
+            if (isVideoAlreadySeenOrQueued(item.id, item.url)) continue;
+            queueSpotifyJob(item, feed.title);
+            queuedCount++;
+          }
+          feed.seen = [...seen];
+          feed.last_error = undefined;
+        } catch (err: any) {
+          feed.last_error = String(err?.message || err);
+        }
+        feed.last_checked_at = new Date().toISOString();
+      }
+      writeJson(SPOTIFY_FEEDS_FILE, feeds);
+      if (queuedCount > 0) {
+        persistQueue();
+        scheduleQueueWorker();
+      }
+      return queuedCount;
+    } finally {
+      spotifyPollRunning = false;
+    }
+  }
+
+  function publicSpotifyFeed(f: SpotifyFeed) {
+    const { seen, ...rest } = f;
+    return { ...rest, seen_count: (seen || []).length };
+  }
+
+  app.get('/api/feeds/spotify', async (req, res) => {
+    if (!getActiveUser()) return res.status(401).json({ error: 'Sign in required.' });
+    const force = req.query.force === '1';
+    const feeds = readJson<SpotifyFeed[]>(SPOTIFY_FEEDS_FILE, []);
+    const settings = readJson<any>(SETTINGS_FILE, {});
+    const results = await Promise.all(
+      feeds.map(async (f) => {
+        try {
+          const data = await loadSpotifyFeed(f, force);
+          // Playlists list tracks oldest-added first; show the newest additions first.
+          const items = f.kind === 'playlist' ? [...data.items].reverse() : data.items;
+          return {
+            feed: publicSpotifyFeed(f),
+            items: items.slice(0, 12).map((it) => ({
+              ...it,
+              downloaded: isVideoAlreadySeenOrQueued(it.id, it.url),
+            })),
+            error: null as string | null,
+          };
+        } catch (err: any) {
+          return { feed: publicSpotifyFeed(f), items: [], error: String(err?.message || err) };
+        }
+      })
+    );
+    res.json({
+      feeds: results,
+      has_credentials: Boolean(settings.spotify_client_id && settings.spotify_client_secret),
+    });
+  });
+
+  app.post('/api/feeds/spotify/add', async (req, res) => {
+    if (!getActiveUser()) return res.status(401).json({ error: 'Sign in required.' });
+    const parsed = parseSpotifyUrl(String(req.body?.url || ''));
+    if (!parsed) {
+      return res.status(400).json({ error: 'Paste a Spotify playlist or artist link (open.spotify.com/playlist/… or /artist/…).' });
+    }
+    try {
+      const data = await loadSpotifyFeed(parsed, true);
+      const feeds = readJson<SpotifyFeed[]>(SPOTIFY_FEEDS_FILE, []);
+      let feed = feeds.find((f) => f.id === parsed.id && f.kind === parsed.kind);
+      if (!feed) {
+        feed = {
+          id: parsed.id,
+          kind: parsed.kind,
+          title: data.title,
+          image: data.image,
+          url: `https://open.spotify.com/${parsed.kind}/${parsed.id}`,
+          addedAt: new Date().toISOString(),
+          auto_download: false,
+          // What is there today counts as seen; Auto-Grab only picks up what is added later.
+          seen: data.items.map((i) => i.id),
+        };
+        feeds.push(feed);
+        writeJson(SPOTIFY_FEEDS_FILE, feeds);
+      }
+      res.status(201).json({ ok: true, feed: publicSpotifyFeed(feed) });
+    } catch (err: any) {
+      res.status(400).json({ error: err?.message || 'Could not read that Spotify link.' });
+    }
+  });
+
+  app.post('/api/feeds/spotify/:kind/:id/auto', (req, res) => {
+    if (!getActiveUser()) return res.status(401).json({ error: 'Sign in required.' });
+    const feeds = readJson<SpotifyFeed[]>(SPOTIFY_FEEDS_FILE, []);
+    const feed = feeds.find((f) => f.id === req.params.id && f.kind === req.params.kind);
+    if (!feed) return res.status(404).json({ error: 'Feed not found.' });
+    const next = Boolean(req.body?.auto_download);
+    if (next && !feed.auto_download) feed.auto_since = new Date().toISOString();
+    feed.auto_download = next;
+    writeJson(SPOTIFY_FEEDS_FILE, feeds);
+    res.json({ ok: true, feed: publicSpotifyFeed(feed) });
+  });
+
+  app.delete('/api/feeds/spotify/:kind/:id', (req, res) => {
+    if (!getActiveUser()) return res.status(401).json({ error: 'Sign in required.' });
+    const feeds = readJson<SpotifyFeed[]>(SPOTIFY_FEEDS_FILE, []);
+    writeJson(
+      SPOTIFY_FEEDS_FILE,
+      feeds.filter((f) => !(f.id === req.params.id && f.kind === req.params.kind))
+    );
+    spotifyItemCache.delete(`${req.params.kind}:${req.params.id}`);
+    res.json({ ok: true });
+  });
+
+  app.post('/api/feeds/spotify/credentials', (req, res) => {
+    const active = getActiveUser();
+    if (!active || active.role !== 'admin') return res.status(403).json({ error: 'Administrator privileges required.' });
+    const settings = readJson<any>(SETTINGS_FILE, {});
+    settings.spotify_client_id = String(req.body?.client_id || '').trim();
+    settings.spotify_client_secret = String(req.body?.client_secret || '').trim();
+    writeJson(SETTINGS_FILE, settings);
+    spotifyToken = null;
+    res.json({ ok: true, has_credentials: Boolean(settings.spotify_client_id && settings.spotify_client_secret) });
+  });
+
+  // One button / one timer checks every feed.
+  app.post('/api/feeds/poll', async (_req, res) => {
+    if (!getActiveUser()) return res.status(401).json({ error: 'Sign in required.' });
+    const yt = await pollYoutubeAutoDownloads();
+    const sp = await pollSpotifyFeeds();
+    res.json({ ok: true, queued: yt.queuedCount + sp });
+  });
+
+  // Poll YouTube and Spotify Auto-Grab feeds every 15 minutes
   setInterval(() => {
     void pollYoutubeAutoDownloads();
+    void pollSpotifyFeeds();
   }, 15 * 60_000);
   setTimeout(() => {
     void pollYoutubeAutoDownloads();
+    void pollSpotifyFeeds();
   }, 30_000);
 
   // ---- Pre-Flight Dependency Health Check & 1-Click Tool Updater ----

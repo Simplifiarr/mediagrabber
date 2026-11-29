@@ -1,0 +1,619 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Check,
+  Download,
+  Film,
+  KeyRound,
+  Link2,
+  Music,
+  Plus,
+  RefreshCw,
+  Rss,
+  Trash2,
+  Youtube,
+  Zap,
+} from 'lucide-react';
+import {
+  GrabOptions,
+  SpotifyFeed,
+  SpotifyFeedItem,
+  SpotifyFeedResult,
+  UserAccount,
+  YoutubeFeedChannel,
+  YoutubeFeedVideoWithStatus,
+} from '../types';
+
+interface HomeViewProps {
+  user: UserAccount | null;
+  onGrab: (urls: string[], mode: 'video' | 'audio', options?: GrabOptions) => Promise<string[]>;
+  onNotify: (type: 'info' | 'success' | 'error', msg: string) => void;
+}
+
+type Mode = 'video' | 'audio';
+
+const card: React.CSSProperties = { backgroundColor: 'var(--mg-card)', borderColor: 'var(--mg-border)' };
+const field: React.CSSProperties = {
+  backgroundColor: 'var(--mg-bg)',
+  borderColor: 'var(--mg-border)',
+  color: 'var(--mg-text)',
+};
+const muted: React.CSSProperties = { color: 'var(--mg-muted)' };
+
+const SPOTIFY_GREEN = '#1db954';
+const YOUTUBE_RED = '#ff3b30';
+
+function timeAgo(iso?: string): string {
+  if (!iso) return '';
+  const ms = Date.now() - new Date(iso).getTime();
+  if (!Number.isFinite(ms)) return '';
+  const h = Math.floor(ms / 3_600_000);
+  if (h < 1) return 'just now';
+  if (h < 24) return `${h}h ago`;
+  const d = Math.floor(h / 24);
+  if (d < 30) return `${d}d ago`;
+  return new Date(iso).toLocaleDateString();
+}
+
+function isSpotifyFeedLink(raw: string) {
+  return /open\.spotify\.com\/(intl-[a-z]{2}\/)?(playlist|artist)\/|spotify:(playlist|artist):/i.test(raw);
+}
+
+const Segmented: React.FC<{ value: Mode; onChange: (m: Mode) => void; small?: boolean }> = ({ value, onChange, small }) => (
+  <div className="inline-flex rounded-lg border p-0.5 shrink-0" style={{ borderColor: 'var(--mg-border)' }}>
+    {(['video', 'audio'] as Mode[]).map((m) => {
+      const Icon = m === 'video' ? Film : Music;
+      const on = value === m;
+      return (
+        <button
+          key={m}
+          type="button"
+          onClick={() => onChange(m)}
+          aria-pressed={on}
+          className={`inline-flex items-center gap-1 rounded-md font-medium ${small ? 'px-2 py-0.5 text-[11px]' : 'px-3 py-1.5 text-xs'}`}
+          style={{ backgroundColor: on ? 'var(--mg-accent)' : 'transparent', color: on ? '#fff' : 'var(--mg-muted)' }}
+        >
+          <Icon className={small ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
+          {m === 'video' ? 'Video' : 'Audio'}
+        </button>
+      );
+    })}
+  </div>
+);
+
+const AutoToggle: React.FC<{ on: boolean; onToggle: () => void; title: string }> = ({ on, onToggle, title }) => (
+  <button
+    type="button"
+    onClick={onToggle}
+    title={title}
+    aria-pressed={on}
+    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-medium whitespace-nowrap"
+    style={{
+      backgroundColor: on ? 'var(--mg-accent)' : 'transparent',
+      borderColor: on ? 'var(--mg-accent)' : 'var(--mg-border)',
+      color: on ? '#fff' : 'var(--mg-muted)',
+    }}
+  >
+    <Zap className="w-3 h-3" />
+    {on ? 'Auto-grab on' : 'Auto-grab off'}
+  </button>
+);
+
+const DownloadedBadge: React.FC = () => (
+  <span className="inline-flex items-center gap-1 text-[11px] font-medium shrink-0" style={{ color: SPOTIFY_GREEN }}>
+    <Check className="w-3 h-3" /> Saved
+  </span>
+);
+
+export const HomeView: React.FC<HomeViewProps> = ({ user, onGrab, onNotify }) => {
+  // Quick paste
+  const [pasteUrl, setPasteUrl] = useState('');
+  const [pasteMode, setPasteMode] = useState<Mode>('video');
+  const [grabbing, setGrabbing] = useState(false);
+
+  // Feeds
+  const [ytChannels, setYtChannels] = useState<YoutubeFeedChannel[]>([]);
+  const [ytVideos, setYtVideos] = useState<YoutubeFeedVideoWithStatus[]>([]);
+  const [spFeeds, setSpFeeds] = useState<SpotifyFeedResult[]>([]);
+  const [hasSpotifyKeys, setHasSpotifyKeys] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [followInput, setFollowInput] = useState('');
+  const [following, setFollowing] = useState(false);
+  const [busyItem, setBusyItem] = useState<string | null>(null);
+  const [keysOpen, setKeysOpen] = useState(false);
+  const [clientId, setClientId] = useState('');
+  const [clientSecret, setClientSecret] = useState('');
+
+  const load = useCallback(async (force = false) => {
+    setLoading(true);
+    try {
+      const q = force ? '?force=1' : '';
+      const [ytRes, spRes] = await Promise.all([fetch(`/api/feeds/youtube${q}`), fetch(`/api/feeds/spotify${q}`)]);
+      if (ytRes.ok) {
+        const d = await ytRes.json();
+        setYtChannels(Array.isArray(d.channels) ? d.channels : []);
+        setYtVideos(Array.isArray(d.videos) ? d.videos : []);
+      }
+      if (spRes.ok) {
+        const d = await spRes.json();
+        setSpFeeds(Array.isArray(d.feeds) ? d.feeds : []);
+        setHasSpotifyKeys(Boolean(d.has_credentials));
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (user) void load(false);
+  }, [user, load]);
+
+  const videosByChannel = useMemo(() => {
+    const map = new Map<string, YoutubeFeedVideoWithStatus[]>();
+    for (const v of ytVideos) {
+      const list = map.get(v.channelId) || [];
+      list.push(v);
+      map.set(v.channelId, list);
+    }
+    return map;
+  }, [ytVideos]);
+
+  const feedCount = ytChannels.length + spFeeds.length;
+  const autoCount = ytChannels.filter((c) => c.auto_download).length + spFeeds.filter((f) => f.feed.auto_download).length;
+
+  // ---- actions ----
+  const handlePaste = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const urls = pasteUrl
+      .split(/[\s,]+/)
+      .map((u) => u.trim())
+      .filter((u) => /^https?:\/\//i.test(u));
+    if (urls.length === 0 || grabbing) return;
+    setGrabbing(true);
+    try {
+      const isPlaylist = urls.some((u) => /[?&]list=/.test(u) && !/[?&]v=/.test(u));
+      const isSpotify = urls.every((u) => /spotify\.com/i.test(u));
+      const ids = await onGrab(urls, isSpotify ? 'audio' : pasteMode, {
+        playlist_mode: isPlaylist ? 'playlist' : 'single',
+      });
+      if (ids.length > 0) setPasteUrl('');
+    } finally {
+      setGrabbing(false);
+    }
+  };
+
+  const handleFollow = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const raw = followInput.trim();
+    if (!raw || following) return;
+    setFollowing(true);
+    try {
+      const spotify = isSpotifyFeedLink(raw);
+      const res = await fetch(spotify ? '/api/feeds/spotify/add' : '/api/feeds/youtube/add', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(spotify ? { url: raw } : { channel: raw }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        onNotify('error', d.error || 'Could not follow that link.');
+        if (spotify && /Client ID/i.test(String(d.error || ''))) setKeysOpen(true);
+        return;
+      }
+      setFollowInput('');
+      onNotify('success', `Following ${d.channel?.title || d.feed?.title || 'feed'}.`);
+      await load(true);
+    } finally {
+      setFollowing(false);
+    }
+  };
+
+  const checkNow = async () => {
+    setChecking(true);
+    try {
+      const res = await fetch('/api/feeds/poll', { method: 'POST' });
+      const d = await res.json().catch(() => ({}));
+      if (res.ok) {
+        onNotify('info', d.queued > 0 ? `Queued ${d.queued} new item${d.queued === 1 ? '' : 's'}.` : 'No new items in your auto-grab feeds.');
+        await load(true);
+      }
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  const setYtAuto = async (ch: YoutubeFeedChannel, auto_download: boolean, auto_mode: Mode) => {
+    const res = await fetch(`/api/feeds/youtube/${encodeURIComponent(ch.channelId)}/auto`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ auto_download, auto_mode }),
+    });
+    if (res.ok) {
+      const d = await res.json();
+      if (Array.isArray(d.channels)) setYtChannels(d.channels);
+    }
+  };
+
+  const removeYt = async (ch: YoutubeFeedChannel) => {
+    if (!window.confirm(`Stop following ${ch.title}? Downloaded files stay in your library.`)) return;
+    await fetch(`/api/feeds/youtube/${encodeURIComponent(ch.channelId)}`, { method: 'DELETE' });
+    await load(true);
+  };
+
+  const setSpAuto = async (f: SpotifyFeed, auto_download: boolean) => {
+    const res = await fetch(`/api/feeds/spotify/${f.kind}/${encodeURIComponent(f.id)}/auto`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ auto_download }),
+    });
+    if (res.ok) {
+      const d = await res.json();
+      setSpFeeds((prev) => prev.map((r) => (r.feed.id === f.id && r.feed.kind === f.kind ? { ...r, feed: d.feed } : r)));
+    }
+  };
+
+  const removeSp = async (f: SpotifyFeed) => {
+    if (!window.confirm(`Stop following ${f.title}? Downloaded files stay in your library.`)) return;
+    await fetch(`/api/feeds/spotify/${f.kind}/${encodeURIComponent(f.id)}`, { method: 'DELETE' });
+    await load(true);
+  };
+
+  const grabItem = async (key: string, url: string, mode: Mode, markSaved: () => void) => {
+    setBusyItem(key);
+    try {
+      const ids = await onGrab([url], mode, { playlist_mode: 'single' });
+      if (ids.length > 0) markSaved();
+    } finally {
+      setBusyItem(null);
+    }
+  };
+
+  const saveKeys = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = await fetch('/api/feeds/spotify/credentials', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ client_id: clientId, client_secret: clientSecret }),
+    });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      onNotify('error', d.error || 'Could not save Spotify keys.');
+      return;
+    }
+    setHasSpotifyKeys(Boolean(d.has_credentials));
+    setClientSecret('');
+    setKeysOpen(false);
+    onNotify('success', d.has_credentials ? 'Spotify keys saved. You can now follow artists.' : 'Spotify keys cleared.');
+  };
+
+  // ---- render ----
+  return (
+    <div className="max-w-6xl mx-auto flex flex-col gap-6">
+      {/* Quick paste */}
+      <section className="rounded-xl border p-4 sm:p-5" style={card}>
+        <h1 className="font-display text-lg font-semibold mb-3 flex items-center gap-2">
+          <Link2 className="w-5 h-5" style={{ color: 'var(--mg-accent)' }} /> Grab a link
+        </h1>
+        <form onSubmit={handlePaste} className="flex flex-col sm:flex-row gap-2">
+          <input
+            type="text"
+            value={pasteUrl}
+            onChange={(e) => setPasteUrl(e.target.value)}
+            placeholder="Paste a YouTube, YouTube Music or Spotify link"
+            aria-label="Link to download"
+            className="flex-1 min-w-0 px-3 py-2.5 rounded-lg border text-sm outline-none focus:border-[var(--mg-accent)]"
+            style={field}
+          />
+          <div className="flex gap-2">
+            <Segmented value={pasteMode} onChange={setPasteMode} />
+            <button
+              type="submit"
+              disabled={grabbing || !pasteUrl.trim()}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white disabled:opacity-40"
+              style={{ backgroundColor: 'var(--mg-accent)' }}
+            >
+              <Download className="w-4 h-4" /> Grab
+            </button>
+          </div>
+        </form>
+        <p className="text-xs mt-2" style={muted}>
+          Videos go to your YouTube library, audio and Spotify to your music library. Spotify is always audio.
+        </p>
+      </section>
+
+      {/* Feeds header */}
+      <section className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="font-display text-lg font-semibold flex items-center gap-2">
+              <Rss className="w-5 h-5" style={{ color: 'var(--mg-accent)' }} /> Your feeds
+            </h2>
+            <p className="text-xs mt-0.5" style={muted}>
+              {feedCount === 0
+                ? 'Follow channels, playlists and artists. New uploads show up here, and Auto-grab downloads them for you.'
+                : `${feedCount} followed · ${autoCount} on auto-grab · checked every 15 minutes`}
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void checkNow()}
+              disabled={checking || autoCount === 0}
+              title="Check auto-grab feeds for new items now"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium disabled:opacity-40"
+              style={{ ...card, color: 'var(--mg-text)' }}
+            >
+              <Zap className={`w-3.5 h-3.5 ${checking ? 'animate-pulse' : ''}`} /> Check now
+            </button>
+            <button
+              type="button"
+              onClick={() => void load(true)}
+              disabled={loading}
+              aria-label="Refresh feeds"
+              title="Refresh feeds"
+              className="p-2 rounded-lg border disabled:opacity-40"
+              style={{ ...card, color: 'var(--mg-muted)' }}
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            </button>
+          </div>
+        </div>
+
+        <form onSubmit={handleFollow} className="flex gap-2">
+          <input
+            type="text"
+            value={followInput}
+            onChange={(e) => setFollowInput(e.target.value)}
+            placeholder="Follow: YouTube @handle or channel link, Spotify playlist or artist link"
+            aria-label="Channel, playlist or artist to follow"
+            className="flex-1 min-w-0 px-3 py-2 rounded-lg border text-sm outline-none focus:border-[var(--mg-accent)]"
+            style={field}
+          />
+          <button
+            type="submit"
+            disabled={following || !followInput.trim()}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white disabled:opacity-40"
+            style={{ backgroundColor: 'var(--mg-accent)' }}
+          >
+            <Plus className="w-4 h-4" /> Follow
+          </button>
+        </form>
+
+        {/* Spotify keys (only needed for artists) */}
+        <div className="text-xs" style={muted}>
+          <button
+            type="button"
+            onClick={() => setKeysOpen((v) => !v)}
+            className="inline-flex items-center gap-1 underline-offset-2 hover:underline"
+          >
+            <KeyRound className="w-3 h-3" />
+            Spotify keys {hasSpotifyKeys ? '(set)' : '(needed only to follow artists)'}
+          </button>
+          {keysOpen && (
+            <form onSubmit={saveKeys} className="mt-2 rounded-lg border p-3 flex flex-col gap-2 max-w-xl" style={card}>
+              <p>
+                Playlists work without keys. To follow an artist's new releases, create a free app at
+                developer.spotify.com (any name, any redirect URL), then paste its Client ID and Secret.
+              </p>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  value={clientId}
+                  onChange={(e) => setClientId(e.target.value)}
+                  placeholder="Client ID"
+                  aria-label="Spotify Client ID"
+                  className="flex-1 px-2.5 py-1.5 rounded-md border outline-none"
+                  style={field}
+                />
+                <input
+                  value={clientSecret}
+                  onChange={(e) => setClientSecret(e.target.value)}
+                  type="password"
+                  placeholder={hasSpotifyKeys ? 'Client Secret (saved)' : 'Client Secret'}
+                  aria-label="Spotify Client Secret"
+                  className="flex-1 px-2.5 py-1.5 rounded-md border outline-none"
+                  style={field}
+                />
+                <button
+                  type="submit"
+                  className="px-3 py-1.5 rounded-md text-white font-medium"
+                  style={{ backgroundColor: 'var(--mg-accent)' }}
+                >
+                  Save
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      </section>
+
+      {/* Feed cards */}
+      {feedCount > 0 && (
+        <section className="grid gap-4 md:grid-cols-2">
+          {ytChannels.map((ch) => {
+            const autoMode: Mode = ch.auto_mode === 'audio' ? 'audio' : 'video';
+            const vids = (videosByChannel.get(ch.channelId) || []).slice(0, 6);
+            return (
+              <article key={`yt-${ch.channelId}`} className="rounded-xl border flex flex-col overflow-hidden" style={card}>
+                <header className="flex items-center gap-2 px-4 py-3 border-b" style={{ borderColor: 'var(--mg-border)' }}>
+                  <Youtube className="w-4 h-4 shrink-0" style={{ color: YOUTUBE_RED }} />
+                  <div className="min-w-0 flex-1">
+                    <a
+                      href={`https://www.youtube.com/channel/${ch.channelId}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-sm font-semibold truncate block hover:underline"
+                    >
+                      {ch.title}
+                    </a>
+                    <div className="text-[11px]" style={muted}>
+                      YouTube channel{ch.last_checked_at ? ` · checked ${timeAgo(ch.last_checked_at)}` : ''}
+                    </div>
+                  </div>
+                  <AutoToggle
+                    on={Boolean(ch.auto_download)}
+                    onToggle={() => void setYtAuto(ch, !ch.auto_download, autoMode)}
+                    title="Download new uploads automatically"
+                  />
+                  {ch.auto_download && <Segmented small value={autoMode} onChange={(m) => void setYtAuto(ch, true, m)} />}
+                  <button
+                    type="button"
+                    onClick={() => void removeYt(ch)}
+                    aria-label={`Unfollow ${ch.title}`}
+                    title="Unfollow"
+                    className="p-1 rounded hover:text-red-400"
+                    style={muted}
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </header>
+                <ul className="flex flex-col divide-y" style={{ borderColor: 'var(--mg-border)' }}>
+                  {vids.length === 0 && (
+                    <li className="px-4 py-3 text-xs" style={muted}>
+                      {loading ? 'Loading uploads…' : 'No recent uploads.'}
+                    </li>
+                  )}
+                  {vids.map((v) => {
+                    const key = `yt-${v.videoId}`;
+                    return (
+                      <li key={key} className="flex items-center gap-3 px-4 py-2.5" style={{ borderColor: 'var(--mg-border)' }}>
+                        <img
+                          src={v.thumbnail}
+                          alt=""
+                          referrerPolicy="no-referrer"
+                          className="w-20 h-11 rounded object-cover shrink-0 border"
+                          style={{ borderColor: 'var(--mg-border)' }}
+                        />
+                        <div className="min-w-0 flex-1">
+                          <a href={v.url} target="_blank" rel="noreferrer" className="text-xs font-medium line-clamp-2 hover:underline" title={v.title}>
+                            {v.title}
+                          </a>
+                          <div className="text-[11px] mt-0.5" style={muted}>
+                            {timeAgo(v.published)}
+                          </div>
+                        </div>
+                        {v.downloaded ? (
+                          <DownloadedBadge />
+                        ) : (
+                          <div className="flex gap-1 shrink-0">
+                            {(['video', 'audio'] as Mode[]).map((m) => {
+                              const Icon = m === 'video' ? Film : Music;
+                              return (
+                                <button
+                                  key={m}
+                                  type="button"
+                                  disabled={busyItem === key}
+                                  onClick={() =>
+                                    void grabItem(key, v.url, m, () =>
+                                      setYtVideos((prev) => prev.map((x) => (x.videoId === v.videoId ? { ...x, downloaded: true } : x)))
+                                    )
+                                  }
+                                  title={m === 'video' ? 'Download video' : 'Download audio'}
+                                  aria-label={`${m === 'video' ? 'Download video' : 'Download audio'}: ${v.title}`}
+                                  className="p-1.5 rounded-md border disabled:opacity-40 hover:opacity-80"
+                                  style={{ borderColor: 'var(--mg-border)', color: 'var(--mg-text)' }}
+                                >
+                                  <Icon className="w-3.5 h-3.5" />
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </article>
+            );
+          })}
+
+          {spFeeds.map(({ feed, items, error }) => (
+            <article key={`sp-${feed.kind}-${feed.id}`} className="rounded-xl border flex flex-col overflow-hidden" style={card}>
+              <header className="flex items-center gap-2 px-4 py-3 border-b" style={{ borderColor: 'var(--mg-border)' }}>
+                {feed.image ? (
+                  <img src={feed.image} alt="" referrerPolicy="no-referrer" className="w-8 h-8 rounded object-cover shrink-0" />
+                ) : (
+                  <Music className="w-4 h-4 shrink-0" style={{ color: SPOTIFY_GREEN }} />
+                )}
+                <div className="min-w-0 flex-1">
+                  <a href={feed.url} target="_blank" rel="noreferrer" className="text-sm font-semibold truncate block hover:underline">
+                    {feed.title}
+                  </a>
+                  <div className="text-[11px]" style={muted}>
+                    <span style={{ color: SPOTIFY_GREEN }}>Spotify</span> {feed.kind === 'artist' ? 'artist · new releases' : 'playlist · new tracks'}
+                    {feed.last_checked_at ? ` · checked ${timeAgo(feed.last_checked_at)}` : ''}
+                  </div>
+                </div>
+                <AutoToggle
+                  on={feed.auto_download}
+                  onToggle={() => void setSpAuto(feed, !feed.auto_download)}
+                  title={feed.kind === 'artist' ? 'Download new releases automatically' : 'Download tracks added to this playlist automatically'}
+                />
+                <button
+                  type="button"
+                  onClick={() => void removeSp(feed)}
+                  aria-label={`Unfollow ${feed.title}`}
+                  title="Unfollow"
+                  className="p-1 rounded hover:text-red-400"
+                  style={muted}
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </header>
+              <ul className="flex flex-col divide-y" style={{ borderColor: 'var(--mg-border)' }}>
+                {(error || feed.last_error) && (
+                  <li className="px-4 py-3 text-xs text-red-400">{error || feed.last_error}</li>
+                )}
+                {!error && items.length === 0 && (
+                  <li className="px-4 py-3 text-xs" style={muted}>
+                    {loading ? 'Loading…' : 'Nothing here yet.'}
+                  </li>
+                )}
+                {items.slice(0, 6).map((it: SpotifyFeedItem) => {
+                  const key = `sp-${it.id}`;
+                  return (
+                    <li key={key} className="flex items-center gap-3 px-4 py-2.5" style={{ borderColor: 'var(--mg-border)' }}>
+                      {feed.kind === 'artist' && it.image && (
+                        <img src={it.image} alt="" referrerPolicy="no-referrer" className="w-11 h-11 rounded object-cover shrink-0" />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <a href={it.url} target="_blank" rel="noreferrer" className="text-xs font-medium truncate block hover:underline" title={it.title}>
+                          {it.title}
+                        </a>
+                        <div className="text-[11px] truncate mt-0.5" style={muted}>
+                          {it.subtitle}
+                        </div>
+                      </div>
+                      {it.downloaded ? (
+                        <DownloadedBadge />
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={busyItem === key}
+                          onClick={() =>
+                            void grabItem(key, it.url, 'audio', () =>
+                              setSpFeeds((prev) =>
+                                prev.map((r) =>
+                                  r.feed.id === feed.id ? { ...r, items: r.items.map((x) => (x.id === it.id ? { ...x, downloaded: true } : x)) } : r
+                                )
+                              )
+                            )
+                          }
+                          title="Download"
+                          aria-label={`Download ${it.title}`}
+                          className="p-1.5 rounded-md border disabled:opacity-40 hover:opacity-80 shrink-0"
+                          style={{ borderColor: 'var(--mg-border)', color: 'var(--mg-text)' }}
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </article>
+          ))}
+        </section>
+      )}
+    </div>
+  );
+};

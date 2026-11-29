@@ -15,6 +15,7 @@ import {
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { QueueView } from './components/QueueView';
+import { HomeView } from './components/HomeView';
 import { HistoryView } from './components/HistoryView';
 import { UtilitiesView } from './components/UtilitiesView';
 import { SettingsView } from './components/SettingsView';
@@ -38,7 +39,7 @@ import {
 import { ChangelogModal } from './components/ChangelogModal';
 
 export default function App() {
-  const [activeView, setActiveView] = useState<ActiveView>('queue');
+  const [activeView, setActiveView] = useState<ActiveView>('home');
   const [user, setUser] = useState<UserAccount | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -388,14 +389,17 @@ export default function App() {
       }
       if (e.key === '1') {
         e.preventDefault();
-        setActiveView('queue');
+        setActiveView('home');
       } else if (e.key === '2') {
         e.preventDefault();
-        setActiveView('history');
+        setActiveView('queue');
       } else if (e.key === '3') {
         e.preventDefault();
+        setActiveView('history');
+      } else if (e.key === '4') {
+        e.preventDefault();
         setActiveView('utilities');
-      } else if (e.key === '4' && user.role === 'admin') {
+      } else if (e.key === '5' && user.role === 'admin') {
         e.preventDefault();
         setActiveView('settings');
       }
@@ -449,14 +453,14 @@ export default function App() {
     setQrUrl(null);
     setEditingMedia(null);
     setUser(null);
-    setActiveView('queue');
+    setActiveView('home');
     notify('info', 'Logged out of MediaGrabber.');
   };
 
   const handleAuthSuccess = (authenticatedUser: UserAccount) => {
     setUser(authenticatedUser);
     applyUserTheme(authenticatedUser);
-    setActiveView('queue');
+    setActiveView('home');
   };
 
   const handleGrab = async (
@@ -616,6 +620,8 @@ export default function App() {
         />
 
         <main className="flex-1 p-5 sm:p-6 overflow-y-auto">
+          {activeView === 'home' && <HomeView user={user} onGrab={handleGrab} onNotify={notify} />}
+
           {activeView === 'queue' && (
             <QueueView
               jobs={jobs}

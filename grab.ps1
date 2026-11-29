@@ -117,7 +117,8 @@ if ($Engine -eq "SPOTIFY") {
         Write-GrabLog "ERROR: spotdl not found in PATH."
         exit 1
     }
-    $OutTemplate = Join-Path $MusicDir ($MusicTemplate -replace '/', '\')
+    # spotdl calls the extension {output-ext}; a plain {ext} would end up in the file name.
+    $OutTemplate = Join-Path $MusicDir (($MusicTemplate -replace '\{ext\}', '{output-ext}') -replace '/', '\')
     $ArgsList = @($CleanUrl, "--output", $OutTemplate, "--format", $AudioFormat, "--simple-tui", "--max-retries", "5")
     if ($AudioFormat -eq "mp3") { $ArgsList += @("--bitrate", $AudioBitrate) }
     if ($GenerateLrc) { $ArgsList += "--generate-lrc" }

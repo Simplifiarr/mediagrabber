@@ -246,6 +246,41 @@ export interface YoutubeFeedVideo {
   published: string;
 }
 
+export interface YoutubeFeedVideoWithStatus extends YoutubeFeedVideo {
+  downloaded?: boolean;
+}
+
+export interface SpotifyFeed {
+  id: string;
+  kind: 'playlist' | 'artist';
+  title: string;
+  image: string;
+  url: string;
+  addedAt: string;
+  auto_download: boolean;
+  auto_since?: string;
+  last_checked_at?: string;
+  last_error?: string;
+  seen_count?: number;
+}
+
+export interface SpotifyFeedItem {
+  id: string;
+  feedId: string;
+  title: string;
+  subtitle: string;
+  url: string;
+  image: string;
+  date?: string;
+  downloaded?: boolean;
+}
+
+export interface SpotifyFeedResult {
+  feed: SpotifyFeed;
+  items: SpotifyFeedItem[];
+  error: string | null;
+}
+
 export interface MediaPreviewItem {
   inlineUrl: string;
   downloadUrl: string;
@@ -293,5 +328,5 @@ export interface NetwatchStatus {
   recent_log: string[];
 }
 
-export type ActiveView = 'queue' | 'history' | 'utilities' | 'settings';
+export type ActiveView = 'home' | 'queue' | 'history' | 'utilities' | 'settings';
 

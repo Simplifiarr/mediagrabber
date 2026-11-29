@@ -23,6 +23,7 @@ interface TopBarProps {
 }
 
 const VIEW_LABELS: Record<ActiveView, string> = {
+  home: 'Home',
   queue: 'Queue & Grabber',
   history: 'Download History',
   utilities: 'Library Utilities',

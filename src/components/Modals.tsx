@@ -2888,10 +2888,11 @@ export const ShortcutsModal: React.FC<{
     {
       title: 'Navigation',
       items: [
-        { keys: ['1'], description: 'Switch to Queue & Grabber' },
-        { keys: ['2'], description: 'Switch to Download History' },
-        { keys: ['3'], description: 'Switch to Library Utilities' },
-        ...(isAdmin ? [{ keys: ['4'], description: 'Switch to System Settings (Admin)' }] : []),
+        { keys: ['1'], description: 'Switch to Home (grab a link, feeds)' },
+        { keys: ['2'], description: 'Switch to Queue' },
+        { keys: ['3'], description: 'Switch to Download History' },
+        { keys: ['4'], description: 'Switch to Library Utilities' },
+        ...(isAdmin ? [{ keys: ['5'], description: 'Switch to System Settings (Admin)' }] : []),
       ],
     },
     {
