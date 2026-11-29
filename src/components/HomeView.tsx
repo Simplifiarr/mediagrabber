@@ -461,14 +461,15 @@ export const HomeView: React.FC<HomeViewProps> = ({ user, onGrab, onNotify }) =>
           </div>
         </div>
 
-        <form onSubmit={handleFollow} className="flex gap-2">
+        <form onSubmit={handleFollow} className="flex flex-wrap gap-2">
+          {/* Full width on phones; the pickers and button wrap onto the next line. */}
           <input
             type="text"
             value={followInput}
             onChange={(e) => setFollowInput(e.target.value)}
             placeholder="Follow: YouTube @handle or channel link, Spotify playlist or artist link"
             aria-label="Channel, playlist or artist to follow"
-            className="flex-1 min-w-0 px-3 py-2 rounded-lg border text-sm outline-none focus:border-[var(--mg-accent)]"
+            className="basis-full sm:basis-auto flex-1 min-w-0 px-3 py-2 rounded-lg border text-sm outline-none focus:border-[var(--mg-accent)]"
             style={field}
           />
           <TagPicker
@@ -547,44 +548,52 @@ export const HomeView: React.FC<HomeViewProps> = ({ user, onGrab, onNotify }) =>
             const vids = (videosByChannel.get(ch.channelId) || []).slice(0, 6);
             return (
               <article key={`yt-${ch.channelId}`} className="rounded-xl border flex flex-col overflow-hidden" style={card}>
-                <header className="flex items-center gap-2 px-4 py-3 border-b" style={{ borderColor: 'var(--mg-border)' }}>
-                  <Youtube className="w-4 h-4 shrink-0" style={{ color: YOUTUBE_RED }} />
-                  <div className="min-w-0 flex-1">
-                    <a
-                      href={`https://www.youtube.com/channel/${ch.channelId}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-sm font-semibold truncate block hover:underline"
-                    >
-                      {ch.title}
-                    </a>
-                    <div className="text-[11px]" style={muted}>
-                      YouTube channel{ch.last_checked_at ? ` · checked ${timeAgo(ch.last_checked_at)}` : ''}
+                <header className="flex flex-col gap-2 px-4 py-3 border-b" style={{ borderColor: 'var(--mg-border)' }}>
+                  <div className="flex items-center gap-2">
+                    <Youtube className="w-5 h-5 shrink-0" style={{ color: YOUTUBE_RED }} />
+                    <div className="min-w-0 flex-1">
+                      <a
+                        href={`https://www.youtube.com/channel/${ch.channelId}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-base font-semibold truncate block hover:underline"
+                        title={ch.title}
+                      >
+                        {ch.title}
+                      </a>
+                      <div className="text-[11px] truncate" style={muted}>
+                        YouTube channel{ch.last_checked_at ? ` · checked ${timeAgo(ch.last_checked_at)}` : ''}
+                      </div>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => void removeYt(ch)}
+                      aria-label={`Unfollow ${ch.title}`}
+                      title="Unfollow"
+                      className="p-1 rounded hover:text-red-400 shrink-0"
+                      style={muted}
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
                   </div>
-                  <TagPicker
-                    small
-                    libs={libs}
-                    tag={feedTag}
-                    drive={feedDrive}
-                    label={ch.title}
-                    onChange={(t, d) => void setYtAuto(ch, Boolean(ch.auto_download), t, d)}
-                  />
-                  <AutoToggle
-                    on={Boolean(ch.auto_download)}
-                    onToggle={() => void setYtAuto(ch, !ch.auto_download, feedTag, feedDrive)}
-                    title="Download new uploads automatically"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => void removeYt(ch)}
-                    aria-label={`Unfollow ${ch.title}`}
-                    title="Unfollow"
-                    className="p-1 rounded hover:text-red-400"
-                    style={muted}
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[11px]" style={muted}>
+                      Saves to
+                    </span>
+                    <TagPicker
+                      small
+                      libs={libs}
+                      tag={feedTag}
+                      drive={feedDrive}
+                      label={ch.title}
+                      onChange={(t, d) => void setYtAuto(ch, Boolean(ch.auto_download), t, d)}
+                    />
+                    <AutoToggle
+                      on={Boolean(ch.auto_download)}
+                      onToggle={() => void setYtAuto(ch, !ch.auto_download, feedTag, feedDrive)}
+                      title="Download new uploads automatically"
+                    />
+                  </div>
                 </header>
                 <ul className="flex flex-col divide-y" style={{ borderColor: 'var(--mg-border)' }}>
                   {vids.length === 0 && (
@@ -640,45 +649,58 @@ export const HomeView: React.FC<HomeViewProps> = ({ user, onGrab, onNotify }) =>
 
           {spFeeds.map(({ feed, items, error }) => (
             <article key={`sp-${feed.kind}-${feed.id}`} className="rounded-xl border flex flex-col overflow-hidden" style={card}>
-              <header className="flex items-center gap-2 px-4 py-3 border-b" style={{ borderColor: 'var(--mg-border)' }}>
-                {feed.image ? (
-                  <img src={feed.image} alt="" referrerPolicy="no-referrer" className="w-8 h-8 rounded object-cover shrink-0" />
-                ) : (
-                  <Music className="w-4 h-4 shrink-0" style={{ color: SPOTIFY_GREEN }} />
-                )}
-                <div className="min-w-0 flex-1">
-                  <a href={feed.url} target="_blank" rel="noreferrer" className="text-sm font-semibold truncate block hover:underline">
-                    {feed.title}
-                  </a>
-                  <div className="text-[11px]" style={muted}>
-                    <span style={{ color: SPOTIFY_GREEN }}>Spotify</span> {feed.kind === 'artist' ? 'artist · new releases' : 'playlist · new tracks'}
-                    {feed.last_checked_at ? ` · checked ${timeAgo(feed.last_checked_at)}` : ''}
+              <header className="flex flex-col gap-2 px-4 py-3 border-b" style={{ borderColor: 'var(--mg-border)' }}>
+                <div className="flex items-center gap-2">
+                  {feed.image ? (
+                    <img src={feed.image} alt="" referrerPolicy="no-referrer" className="w-9 h-9 rounded object-cover shrink-0" />
+                  ) : (
+                    <Music className="w-5 h-5 shrink-0" style={{ color: SPOTIFY_GREEN }} />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <a
+                      href={feed.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-base font-semibold truncate block hover:underline"
+                      title={feed.title}
+                    >
+                      {feed.title}
+                    </a>
+                    <div className="text-[11px] truncate" style={muted}>
+                      <span style={{ color: SPOTIFY_GREEN }}>Spotify</span> {feed.kind === 'artist' ? 'artist · new releases' : 'playlist · new tracks'}
+                      {feed.last_checked_at ? ` · checked ${timeAgo(feed.last_checked_at)}` : ''}
+                    </div>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => void removeSp(feed)}
+                    aria-label={`Unfollow ${feed.title}`}
+                    title="Unfollow"
+                    className="p-1 rounded hover:text-red-400 shrink-0"
+                    style={muted}
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
                 </div>
-                <TagPicker
-                  small
-                  audioOnly
-                  libs={libs}
-                  tag={feed.tag || 'music'}
-                  drive={feed.drive || ''}
-                  label={feed.title}
-                  onChange={(t, d) => void setSpAuto(feed, { tag: t, drive: d })}
-                />
-                <AutoToggle
-                  on={feed.auto_download}
-                  onToggle={() => void setSpAuto(feed, { auto_download: !feed.auto_download })}
-                  title={feed.kind === 'artist' ? 'Download new releases automatically' : 'Download tracks added to this playlist automatically'}
-                />
-                <button
-                  type="button"
-                  onClick={() => void removeSp(feed)}
-                  aria-label={`Unfollow ${feed.title}`}
-                  title="Unfollow"
-                  className="p-1 rounded hover:text-red-400"
-                  style={muted}
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[11px]" style={muted}>
+                    Saves to
+                  </span>
+                  <TagPicker
+                    small
+                    audioOnly
+                    libs={libs}
+                    tag={feed.tag || 'music'}
+                    drive={feed.drive || ''}
+                    label={feed.title}
+                    onChange={(t, d) => void setSpAuto(feed, { tag: t, drive: d })}
+                  />
+                  <AutoToggle
+                    on={feed.auto_download}
+                    onToggle={() => void setSpAuto(feed, { auto_download: !feed.auto_download })}
+                    title={feed.kind === 'artist' ? 'Download new releases automatically' : 'Download tracks added to this playlist automatically'}
+                  />
+                </div>
               </header>
               <ul className="flex flex-col divide-y" style={{ borderColor: 'var(--mg-border)' }}>
                 {(error || feed.last_error) && (
