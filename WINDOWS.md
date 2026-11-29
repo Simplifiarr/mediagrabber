@@ -20,7 +20,7 @@ Open **PowerShell** (run as Administrator if registering a Windows logon Schedul
 git clone -b mediagrabber https://github.com/ai-mayhemyt/mediagrabber.git C:\MediaGrabber
 cd C:\MediaGrabber
 Set-ExecutionPolicy -Scope Process Bypass
-.\deploy\install-windows.ps1 -Channel stable -RegisterStartupTask
+.\deploy\install-windows.ps1 -Service
 ```
 
 What `install-windows.ps1` does automatically:
@@ -29,7 +29,7 @@ What `install-windows.ps1` does automatically:
 - **Mandatorily installs & verifies all downloaders**: runs `python -m pip install --upgrade pip yt-dlp spotdl gallery-dl`, registers Python `Scripts` permanently on User `PATH`, and verifies `ffmpeg`, `yt-dlp`, `spotdl`, and `gallery-dl` resolve cleanly.
 - Writes `.env` in **UTF-8 without BOM** (`NODE_ENV=production`, `PORT=3000`, `MEDIAGRABBER_DATA_DIR=%LOCALAPPDATA%\MediaGrabber`, `MEDIAGRABBER_UPDATE_CHANNEL=stable`).
 - Builds `dist/` + `dist-server/server.cjs` and compiles standalone **`mediagrabber.exe`** via `@yao-pkg/pkg`.
-- With `-RegisterStartupTask`, creates the **`MediaGrabber`** Scheduled Task to start automatically at Windows logon.
+- With `-Service`, installs MediaGrabber as a Windows service (`deploy\service-windows.ps1`): it starts with Windows, runs with no window, and restarts itself after updates and crashes. Run `deploy\service-windows.ps1 -Install` any time to add it later, or `-Uninstall` to remove it.
 
 Launch MediaGrabber anytime:
 

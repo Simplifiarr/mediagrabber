@@ -909,9 +909,9 @@ var require_http_errors = __commonJS({
   }
 });
 
-// node_modules/ms/index.js
+// node_modules/body-parser/node_modules/ms/index.js
 var require_ms = __commonJS({
-  "node_modules/ms/index.js"(exports2, module2) {
+  "node_modules/body-parser/node_modules/ms/index.js"(exports2, module2) {
     var s = 1e3;
     var m = s * 60;
     var h = m * 60;
@@ -1011,9 +1011,9 @@ var require_ms = __commonJS({
   }
 });
 
-// node_modules/debug/src/debug.js
+// node_modules/body-parser/node_modules/debug/src/debug.js
 var require_debug = __commonJS({
-  "node_modules/debug/src/debug.js"(exports2, module2) {
+  "node_modules/body-parser/node_modules/debug/src/debug.js"(exports2, module2) {
     exports2 = module2.exports = createDebug3.debug = createDebug3["default"] = createDebug3;
     exports2.coerce = coerce;
     exports2.disable = disable;
@@ -1116,9 +1116,9 @@ var require_debug = __commonJS({
   }
 });
 
-// node_modules/debug/src/browser.js
+// node_modules/body-parser/node_modules/debug/src/browser.js
 var require_browser = __commonJS({
-  "node_modules/debug/src/browser.js"(exports2, module2) {
+  "node_modules/body-parser/node_modules/debug/src/browser.js"(exports2, module2) {
     exports2 = module2.exports = require_debug();
     exports2.log = log;
     exports2.formatArgs = formatArgs;
@@ -1202,9 +1202,9 @@ var require_browser = __commonJS({
   }
 });
 
-// node_modules/debug/src/node.js
+// node_modules/body-parser/node_modules/debug/src/node.js
 var require_node = __commonJS({
-  "node_modules/debug/src/node.js"(exports2, module2) {
+  "node_modules/body-parser/node_modules/debug/src/node.js"(exports2, module2) {
     var tty = require("tty");
     var util = require("util");
     exports2 = module2.exports = require_debug();
@@ -1322,9 +1322,9 @@ var require_node = __commonJS({
   }
 });
 
-// node_modules/debug/src/index.js
+// node_modules/body-parser/node_modules/debug/src/index.js
 var require_src = __commonJS({
-  "node_modules/debug/src/index.js"(exports2, module2) {
+  "node_modules/body-parser/node_modules/debug/src/index.js"(exports2, module2) {
     if (typeof process !== "undefined" && process.type === "renderer") {
       module2.exports = require_browser();
     } else {
@@ -17915,6 +17915,430 @@ var require_merge_descriptors = __commonJS({
   }
 });
 
+// node_modules/finalhandler/node_modules/ms/index.js
+var require_ms2 = __commonJS({
+  "node_modules/finalhandler/node_modules/ms/index.js"(exports2, module2) {
+    var s = 1e3;
+    var m = s * 60;
+    var h = m * 60;
+    var d = h * 24;
+    var y = d * 365.25;
+    module2.exports = function(val, options) {
+      options = options || {};
+      var type = typeof val;
+      if (type === "string" && val.length > 0) {
+        return parse(val);
+      } else if (type === "number" && isNaN(val) === false) {
+        return options.long ? fmtLong(val) : fmtShort(val);
+      }
+      throw new Error(
+        "val is not a non-empty string or a valid number. val=" + JSON.stringify(val)
+      );
+    };
+    function parse(str) {
+      str = String(str);
+      if (str.length > 100) {
+        return;
+      }
+      var match = /^((?:\d+)?\.?\d+) *(milliseconds?|msecs?|ms|seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h|days?|d|years?|yrs?|y)?$/i.exec(
+        str
+      );
+      if (!match) {
+        return;
+      }
+      var n = parseFloat(match[1]);
+      var type = (match[2] || "ms").toLowerCase();
+      switch (type) {
+        case "years":
+        case "year":
+        case "yrs":
+        case "yr":
+        case "y":
+          return n * y;
+        case "days":
+        case "day":
+        case "d":
+          return n * d;
+        case "hours":
+        case "hour":
+        case "hrs":
+        case "hr":
+        case "h":
+          return n * h;
+        case "minutes":
+        case "minute":
+        case "mins":
+        case "min":
+        case "m":
+          return n * m;
+        case "seconds":
+        case "second":
+        case "secs":
+        case "sec":
+        case "s":
+          return n * s;
+        case "milliseconds":
+        case "millisecond":
+        case "msecs":
+        case "msec":
+        case "ms":
+          return n;
+        default:
+          return void 0;
+      }
+    }
+    function fmtShort(ms) {
+      if (ms >= d) {
+        return Math.round(ms / d) + "d";
+      }
+      if (ms >= h) {
+        return Math.round(ms / h) + "h";
+      }
+      if (ms >= m) {
+        return Math.round(ms / m) + "m";
+      }
+      if (ms >= s) {
+        return Math.round(ms / s) + "s";
+      }
+      return ms + "ms";
+    }
+    function fmtLong(ms) {
+      return plural(ms, d, "day") || plural(ms, h, "hour") || plural(ms, m, "minute") || plural(ms, s, "second") || ms + " ms";
+    }
+    function plural(ms, n, name) {
+      if (ms < n) {
+        return;
+      }
+      if (ms < n * 1.5) {
+        return Math.floor(ms / n) + " " + name;
+      }
+      return Math.ceil(ms / n) + " " + name + "s";
+    }
+  }
+});
+
+// node_modules/finalhandler/node_modules/debug/src/debug.js
+var require_debug2 = __commonJS({
+  "node_modules/finalhandler/node_modules/debug/src/debug.js"(exports2, module2) {
+    exports2 = module2.exports = createDebug3.debug = createDebug3["default"] = createDebug3;
+    exports2.coerce = coerce;
+    exports2.disable = disable;
+    exports2.enable = enable;
+    exports2.enabled = enabled;
+    exports2.humanize = require_ms2();
+    exports2.names = [];
+    exports2.skips = [];
+    exports2.formatters = {};
+    var prevTime;
+    function selectColor(namespace) {
+      var hash = 0, i;
+      for (i in namespace) {
+        hash = (hash << 5) - hash + namespace.charCodeAt(i);
+        hash |= 0;
+      }
+      return exports2.colors[Math.abs(hash) % exports2.colors.length];
+    }
+    function createDebug3(namespace) {
+      function debug3() {
+        if (!debug3.enabled) return;
+        var self = debug3;
+        var curr = +/* @__PURE__ */ new Date();
+        var ms = curr - (prevTime || curr);
+        self.diff = ms;
+        self.prev = prevTime;
+        self.curr = curr;
+        prevTime = curr;
+        var args = new Array(arguments.length);
+        for (var i = 0; i < args.length; i++) {
+          args[i] = arguments[i];
+        }
+        args[0] = exports2.coerce(args[0]);
+        if ("string" !== typeof args[0]) {
+          args.unshift("%O");
+        }
+        var index = 0;
+        args[0] = args[0].replace(/%([a-zA-Z%])/g, function(match, format) {
+          if (match === "%%") return match;
+          index++;
+          var formatter = exports2.formatters[format];
+          if ("function" === typeof formatter) {
+            var val = args[index];
+            match = formatter.call(self, val);
+            args.splice(index, 1);
+            index--;
+          }
+          return match;
+        });
+        exports2.formatArgs.call(self, args);
+        var logFn = debug3.log || exports2.log || console.log.bind(console);
+        logFn.apply(self, args);
+      }
+      debug3.namespace = namespace;
+      debug3.enabled = exports2.enabled(namespace);
+      debug3.useColors = exports2.useColors();
+      debug3.color = selectColor(namespace);
+      if ("function" === typeof exports2.init) {
+        exports2.init(debug3);
+      }
+      return debug3;
+    }
+    function enable(namespaces) {
+      exports2.save(namespaces);
+      exports2.names = [];
+      exports2.skips = [];
+      var split = (typeof namespaces === "string" ? namespaces : "").split(/[\s,]+/);
+      var len = split.length;
+      for (var i = 0; i < len; i++) {
+        if (!split[i]) continue;
+        namespaces = split[i].replace(/\*/g, ".*?");
+        if (namespaces[0] === "-") {
+          exports2.skips.push(new RegExp("^" + namespaces.substr(1) + "$"));
+        } else {
+          exports2.names.push(new RegExp("^" + namespaces + "$"));
+        }
+      }
+    }
+    function disable() {
+      exports2.enable("");
+    }
+    function enabled(name) {
+      var i, len;
+      for (i = 0, len = exports2.skips.length; i < len; i++) {
+        if (exports2.skips[i].test(name)) {
+          return false;
+        }
+      }
+      for (i = 0, len = exports2.names.length; i < len; i++) {
+        if (exports2.names[i].test(name)) {
+          return true;
+        }
+      }
+      return false;
+    }
+    function coerce(val) {
+      if (val instanceof Error) return val.stack || val.message;
+      return val;
+    }
+  }
+});
+
+// node_modules/finalhandler/node_modules/debug/src/browser.js
+var require_browser2 = __commonJS({
+  "node_modules/finalhandler/node_modules/debug/src/browser.js"(exports2, module2) {
+    exports2 = module2.exports = require_debug2();
+    exports2.log = log;
+    exports2.formatArgs = formatArgs;
+    exports2.save = save;
+    exports2.load = load;
+    exports2.useColors = useColors;
+    exports2.storage = "undefined" != typeof chrome && "undefined" != typeof chrome.storage ? chrome.storage.local : localstorage();
+    exports2.colors = [
+      "lightseagreen",
+      "forestgreen",
+      "goldenrod",
+      "dodgerblue",
+      "darkorchid",
+      "crimson"
+    ];
+    function useColors() {
+      if (typeof window !== "undefined" && window.process && window.process.type === "renderer") {
+        return true;
+      }
+      return typeof document !== "undefined" && document.documentElement && document.documentElement.style && document.documentElement.style.WebkitAppearance || // is firebug? http://stackoverflow.com/a/398120/376773
+      typeof window !== "undefined" && window.console && (window.console.firebug || window.console.exception && window.console.table) || // is firefox >= v31?
+      // https://developer.mozilla.org/en-US/docs/Tools/Web_Console#Styling_messages
+      typeof navigator !== "undefined" && navigator.userAgent && navigator.userAgent.toLowerCase().match(/firefox\/(\d+)/) && parseInt(RegExp.$1, 10) >= 31 || // double check webkit in userAgent just in case we are in a worker
+      typeof navigator !== "undefined" && navigator.userAgent && navigator.userAgent.toLowerCase().match(/applewebkit\/(\d+)/);
+    }
+    exports2.formatters.j = function(v) {
+      try {
+        return JSON.stringify(v);
+      } catch (err) {
+        return "[UnexpectedJSONParseError]: " + err.message;
+      }
+    };
+    function formatArgs(args) {
+      var useColors2 = this.useColors;
+      args[0] = (useColors2 ? "%c" : "") + this.namespace + (useColors2 ? " %c" : " ") + args[0] + (useColors2 ? "%c " : " ") + "+" + exports2.humanize(this.diff);
+      if (!useColors2) return;
+      var c = "color: " + this.color;
+      args.splice(1, 0, c, "color: inherit");
+      var index = 0;
+      var lastC = 0;
+      args[0].replace(/%[a-zA-Z%]/g, function(match) {
+        if ("%%" === match) return;
+        index++;
+        if ("%c" === match) {
+          lastC = index;
+        }
+      });
+      args.splice(lastC, 0, c);
+    }
+    function log() {
+      return "object" === typeof console && console.log && Function.prototype.apply.call(console.log, console, arguments);
+    }
+    function save(namespaces) {
+      try {
+        if (null == namespaces) {
+          exports2.storage.removeItem("debug");
+        } else {
+          exports2.storage.debug = namespaces;
+        }
+      } catch (e) {
+      }
+    }
+    function load() {
+      var r;
+      try {
+        r = exports2.storage.debug;
+      } catch (e) {
+      }
+      if (!r && typeof process !== "undefined" && "env" in process) {
+        r = process.env.DEBUG;
+      }
+      return r;
+    }
+    exports2.enable(load());
+    function localstorage() {
+      try {
+        return window.localStorage;
+      } catch (e) {
+      }
+    }
+  }
+});
+
+// node_modules/finalhandler/node_modules/debug/src/node.js
+var require_node2 = __commonJS({
+  "node_modules/finalhandler/node_modules/debug/src/node.js"(exports2, module2) {
+    var tty = require("tty");
+    var util = require("util");
+    exports2 = module2.exports = require_debug2();
+    exports2.init = init;
+    exports2.log = log;
+    exports2.formatArgs = formatArgs;
+    exports2.save = save;
+    exports2.load = load;
+    exports2.useColors = useColors;
+    exports2.colors = [6, 2, 3, 4, 5, 1];
+    exports2.inspectOpts = Object.keys(process.env).filter(function(key) {
+      return /^debug_/i.test(key);
+    }).reduce(function(obj, key) {
+      var prop = key.substring(6).toLowerCase().replace(/_([a-z])/g, function(_, k) {
+        return k.toUpperCase();
+      });
+      var val = process.env[key];
+      if (/^(yes|on|true|enabled)$/i.test(val)) val = true;
+      else if (/^(no|off|false|disabled)$/i.test(val)) val = false;
+      else if (val === "null") val = null;
+      else val = Number(val);
+      obj[prop] = val;
+      return obj;
+    }, {});
+    var fd = parseInt(process.env.DEBUG_FD, 10) || 2;
+    if (1 !== fd && 2 !== fd) {
+      util.deprecate(function() {
+      }, "except for stderr(2) and stdout(1), any other usage of DEBUG_FD is deprecated. Override debug.log if you want to use a different log function (https://git.io/debug_fd)")();
+    }
+    var stream = 1 === fd ? process.stdout : 2 === fd ? process.stderr : createWritableStdioStream(fd);
+    function useColors() {
+      return "colors" in exports2.inspectOpts ? Boolean(exports2.inspectOpts.colors) : tty.isatty(fd);
+    }
+    exports2.formatters.o = function(v) {
+      this.inspectOpts.colors = this.useColors;
+      return util.inspect(v, this.inspectOpts).split("\n").map(function(str) {
+        return str.trim();
+      }).join(" ");
+    };
+    exports2.formatters.O = function(v) {
+      this.inspectOpts.colors = this.useColors;
+      return util.inspect(v, this.inspectOpts);
+    };
+    function formatArgs(args) {
+      var name = this.namespace;
+      var useColors2 = this.useColors;
+      if (useColors2) {
+        var c = this.color;
+        var prefix = "  \x1B[3" + c + ";1m" + name + " \x1B[0m";
+        args[0] = prefix + args[0].split("\n").join("\n" + prefix);
+        args.push("\x1B[3" + c + "m+" + exports2.humanize(this.diff) + "\x1B[0m");
+      } else {
+        args[0] = (/* @__PURE__ */ new Date()).toUTCString() + " " + name + " " + args[0];
+      }
+    }
+    function log() {
+      return stream.write(util.format.apply(util, arguments) + "\n");
+    }
+    function save(namespaces) {
+      if (null == namespaces) {
+        delete process.env.DEBUG;
+      } else {
+        process.env.DEBUG = namespaces;
+      }
+    }
+    function load() {
+      return process.env.DEBUG;
+    }
+    function createWritableStdioStream(fd2) {
+      var stream2;
+      var tty_wrap = process.binding("tty_wrap");
+      switch (tty_wrap.guessHandleType(fd2)) {
+        case "TTY":
+          stream2 = new tty.WriteStream(fd2);
+          stream2._type = "tty";
+          if (stream2._handle && stream2._handle.unref) {
+            stream2._handle.unref();
+          }
+          break;
+        case "FILE":
+          var fs2 = require("fs");
+          stream2 = new fs2.SyncWriteStream(fd2, { autoClose: false });
+          stream2._type = "fs";
+          break;
+        case "PIPE":
+        case "TCP":
+          var net3 = require("net");
+          stream2 = new net3.Socket({
+            fd: fd2,
+            readable: false,
+            writable: true
+          });
+          stream2.readable = false;
+          stream2.read = null;
+          stream2._type = "pipe";
+          if (stream2._handle && stream2._handle.unref) {
+            stream2._handle.unref();
+          }
+          break;
+        default:
+          throw new Error("Implement me. Unknown stream file type!");
+      }
+      stream2.fd = fd2;
+      stream2._isStdio = true;
+      return stream2;
+    }
+    function init(debug3) {
+      debug3.inspectOpts = {};
+      var keys = Object.keys(exports2.inspectOpts);
+      for (var i = 0; i < keys.length; i++) {
+        debug3.inspectOpts[keys[i]] = exports2.inspectOpts[keys[i]];
+      }
+    }
+    exports2.enable(load());
+  }
+});
+
+// node_modules/finalhandler/node_modules/debug/src/index.js
+var require_src2 = __commonJS({
+  "node_modules/finalhandler/node_modules/debug/src/index.js"(exports2, module2) {
+    if (typeof process !== "undefined" && process.type === "renderer") {
+      module2.exports = require_browser2();
+    } else {
+      module2.exports = require_node2();
+    }
+  }
+});
+
 // node_modules/encodeurl/index.js
 var require_encodeurl = __commonJS({
   "node_modules/encodeurl/index.js"(exports2, module2) {
@@ -18065,7 +18489,7 @@ var require_parseurl = __commonJS({
 var require_finalhandler = __commonJS({
   "node_modules/finalhandler/index.js"(exports2, module2) {
     "use strict";
-    var debug3 = require_src()("finalhandler");
+    var debug3 = require_src2()("finalhandler");
     var encodeUrl = require_encodeurl();
     var escapeHtml = require_escape_html();
     var onFinished = require_on_finished();
@@ -18207,6 +18631,430 @@ var require_finalhandler = __commonJS({
         var key = keys[i];
         res.setHeader(key, headers[key]);
       }
+    }
+  }
+});
+
+// node_modules/express/node_modules/ms/index.js
+var require_ms3 = __commonJS({
+  "node_modules/express/node_modules/ms/index.js"(exports2, module2) {
+    var s = 1e3;
+    var m = s * 60;
+    var h = m * 60;
+    var d = h * 24;
+    var y = d * 365.25;
+    module2.exports = function(val, options) {
+      options = options || {};
+      var type = typeof val;
+      if (type === "string" && val.length > 0) {
+        return parse(val);
+      } else if (type === "number" && isNaN(val) === false) {
+        return options.long ? fmtLong(val) : fmtShort(val);
+      }
+      throw new Error(
+        "val is not a non-empty string or a valid number. val=" + JSON.stringify(val)
+      );
+    };
+    function parse(str) {
+      str = String(str);
+      if (str.length > 100) {
+        return;
+      }
+      var match = /^((?:\d+)?\.?\d+) *(milliseconds?|msecs?|ms|seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h|days?|d|years?|yrs?|y)?$/i.exec(
+        str
+      );
+      if (!match) {
+        return;
+      }
+      var n = parseFloat(match[1]);
+      var type = (match[2] || "ms").toLowerCase();
+      switch (type) {
+        case "years":
+        case "year":
+        case "yrs":
+        case "yr":
+        case "y":
+          return n * y;
+        case "days":
+        case "day":
+        case "d":
+          return n * d;
+        case "hours":
+        case "hour":
+        case "hrs":
+        case "hr":
+        case "h":
+          return n * h;
+        case "minutes":
+        case "minute":
+        case "mins":
+        case "min":
+        case "m":
+          return n * m;
+        case "seconds":
+        case "second":
+        case "secs":
+        case "sec":
+        case "s":
+          return n * s;
+        case "milliseconds":
+        case "millisecond":
+        case "msecs":
+        case "msec":
+        case "ms":
+          return n;
+        default:
+          return void 0;
+      }
+    }
+    function fmtShort(ms) {
+      if (ms >= d) {
+        return Math.round(ms / d) + "d";
+      }
+      if (ms >= h) {
+        return Math.round(ms / h) + "h";
+      }
+      if (ms >= m) {
+        return Math.round(ms / m) + "m";
+      }
+      if (ms >= s) {
+        return Math.round(ms / s) + "s";
+      }
+      return ms + "ms";
+    }
+    function fmtLong(ms) {
+      return plural(ms, d, "day") || plural(ms, h, "hour") || plural(ms, m, "minute") || plural(ms, s, "second") || ms + " ms";
+    }
+    function plural(ms, n, name) {
+      if (ms < n) {
+        return;
+      }
+      if (ms < n * 1.5) {
+        return Math.floor(ms / n) + " " + name;
+      }
+      return Math.ceil(ms / n) + " " + name + "s";
+    }
+  }
+});
+
+// node_modules/express/node_modules/debug/src/debug.js
+var require_debug3 = __commonJS({
+  "node_modules/express/node_modules/debug/src/debug.js"(exports2, module2) {
+    exports2 = module2.exports = createDebug3.debug = createDebug3["default"] = createDebug3;
+    exports2.coerce = coerce;
+    exports2.disable = disable;
+    exports2.enable = enable;
+    exports2.enabled = enabled;
+    exports2.humanize = require_ms3();
+    exports2.names = [];
+    exports2.skips = [];
+    exports2.formatters = {};
+    var prevTime;
+    function selectColor(namespace) {
+      var hash = 0, i;
+      for (i in namespace) {
+        hash = (hash << 5) - hash + namespace.charCodeAt(i);
+        hash |= 0;
+      }
+      return exports2.colors[Math.abs(hash) % exports2.colors.length];
+    }
+    function createDebug3(namespace) {
+      function debug3() {
+        if (!debug3.enabled) return;
+        var self = debug3;
+        var curr = +/* @__PURE__ */ new Date();
+        var ms = curr - (prevTime || curr);
+        self.diff = ms;
+        self.prev = prevTime;
+        self.curr = curr;
+        prevTime = curr;
+        var args = new Array(arguments.length);
+        for (var i = 0; i < args.length; i++) {
+          args[i] = arguments[i];
+        }
+        args[0] = exports2.coerce(args[0]);
+        if ("string" !== typeof args[0]) {
+          args.unshift("%O");
+        }
+        var index = 0;
+        args[0] = args[0].replace(/%([a-zA-Z%])/g, function(match, format) {
+          if (match === "%%") return match;
+          index++;
+          var formatter = exports2.formatters[format];
+          if ("function" === typeof formatter) {
+            var val = args[index];
+            match = formatter.call(self, val);
+            args.splice(index, 1);
+            index--;
+          }
+          return match;
+        });
+        exports2.formatArgs.call(self, args);
+        var logFn = debug3.log || exports2.log || console.log.bind(console);
+        logFn.apply(self, args);
+      }
+      debug3.namespace = namespace;
+      debug3.enabled = exports2.enabled(namespace);
+      debug3.useColors = exports2.useColors();
+      debug3.color = selectColor(namespace);
+      if ("function" === typeof exports2.init) {
+        exports2.init(debug3);
+      }
+      return debug3;
+    }
+    function enable(namespaces) {
+      exports2.save(namespaces);
+      exports2.names = [];
+      exports2.skips = [];
+      var split = (typeof namespaces === "string" ? namespaces : "").split(/[\s,]+/);
+      var len = split.length;
+      for (var i = 0; i < len; i++) {
+        if (!split[i]) continue;
+        namespaces = split[i].replace(/\*/g, ".*?");
+        if (namespaces[0] === "-") {
+          exports2.skips.push(new RegExp("^" + namespaces.substr(1) + "$"));
+        } else {
+          exports2.names.push(new RegExp("^" + namespaces + "$"));
+        }
+      }
+    }
+    function disable() {
+      exports2.enable("");
+    }
+    function enabled(name) {
+      var i, len;
+      for (i = 0, len = exports2.skips.length; i < len; i++) {
+        if (exports2.skips[i].test(name)) {
+          return false;
+        }
+      }
+      for (i = 0, len = exports2.names.length; i < len; i++) {
+        if (exports2.names[i].test(name)) {
+          return true;
+        }
+      }
+      return false;
+    }
+    function coerce(val) {
+      if (val instanceof Error) return val.stack || val.message;
+      return val;
+    }
+  }
+});
+
+// node_modules/express/node_modules/debug/src/browser.js
+var require_browser3 = __commonJS({
+  "node_modules/express/node_modules/debug/src/browser.js"(exports2, module2) {
+    exports2 = module2.exports = require_debug3();
+    exports2.log = log;
+    exports2.formatArgs = formatArgs;
+    exports2.save = save;
+    exports2.load = load;
+    exports2.useColors = useColors;
+    exports2.storage = "undefined" != typeof chrome && "undefined" != typeof chrome.storage ? chrome.storage.local : localstorage();
+    exports2.colors = [
+      "lightseagreen",
+      "forestgreen",
+      "goldenrod",
+      "dodgerblue",
+      "darkorchid",
+      "crimson"
+    ];
+    function useColors() {
+      if (typeof window !== "undefined" && window.process && window.process.type === "renderer") {
+        return true;
+      }
+      return typeof document !== "undefined" && document.documentElement && document.documentElement.style && document.documentElement.style.WebkitAppearance || // is firebug? http://stackoverflow.com/a/398120/376773
+      typeof window !== "undefined" && window.console && (window.console.firebug || window.console.exception && window.console.table) || // is firefox >= v31?
+      // https://developer.mozilla.org/en-US/docs/Tools/Web_Console#Styling_messages
+      typeof navigator !== "undefined" && navigator.userAgent && navigator.userAgent.toLowerCase().match(/firefox\/(\d+)/) && parseInt(RegExp.$1, 10) >= 31 || // double check webkit in userAgent just in case we are in a worker
+      typeof navigator !== "undefined" && navigator.userAgent && navigator.userAgent.toLowerCase().match(/applewebkit\/(\d+)/);
+    }
+    exports2.formatters.j = function(v) {
+      try {
+        return JSON.stringify(v);
+      } catch (err) {
+        return "[UnexpectedJSONParseError]: " + err.message;
+      }
+    };
+    function formatArgs(args) {
+      var useColors2 = this.useColors;
+      args[0] = (useColors2 ? "%c" : "") + this.namespace + (useColors2 ? " %c" : " ") + args[0] + (useColors2 ? "%c " : " ") + "+" + exports2.humanize(this.diff);
+      if (!useColors2) return;
+      var c = "color: " + this.color;
+      args.splice(1, 0, c, "color: inherit");
+      var index = 0;
+      var lastC = 0;
+      args[0].replace(/%[a-zA-Z%]/g, function(match) {
+        if ("%%" === match) return;
+        index++;
+        if ("%c" === match) {
+          lastC = index;
+        }
+      });
+      args.splice(lastC, 0, c);
+    }
+    function log() {
+      return "object" === typeof console && console.log && Function.prototype.apply.call(console.log, console, arguments);
+    }
+    function save(namespaces) {
+      try {
+        if (null == namespaces) {
+          exports2.storage.removeItem("debug");
+        } else {
+          exports2.storage.debug = namespaces;
+        }
+      } catch (e) {
+      }
+    }
+    function load() {
+      var r;
+      try {
+        r = exports2.storage.debug;
+      } catch (e) {
+      }
+      if (!r && typeof process !== "undefined" && "env" in process) {
+        r = process.env.DEBUG;
+      }
+      return r;
+    }
+    exports2.enable(load());
+    function localstorage() {
+      try {
+        return window.localStorage;
+      } catch (e) {
+      }
+    }
+  }
+});
+
+// node_modules/express/node_modules/debug/src/node.js
+var require_node3 = __commonJS({
+  "node_modules/express/node_modules/debug/src/node.js"(exports2, module2) {
+    var tty = require("tty");
+    var util = require("util");
+    exports2 = module2.exports = require_debug3();
+    exports2.init = init;
+    exports2.log = log;
+    exports2.formatArgs = formatArgs;
+    exports2.save = save;
+    exports2.load = load;
+    exports2.useColors = useColors;
+    exports2.colors = [6, 2, 3, 4, 5, 1];
+    exports2.inspectOpts = Object.keys(process.env).filter(function(key) {
+      return /^debug_/i.test(key);
+    }).reduce(function(obj, key) {
+      var prop = key.substring(6).toLowerCase().replace(/_([a-z])/g, function(_, k) {
+        return k.toUpperCase();
+      });
+      var val = process.env[key];
+      if (/^(yes|on|true|enabled)$/i.test(val)) val = true;
+      else if (/^(no|off|false|disabled)$/i.test(val)) val = false;
+      else if (val === "null") val = null;
+      else val = Number(val);
+      obj[prop] = val;
+      return obj;
+    }, {});
+    var fd = parseInt(process.env.DEBUG_FD, 10) || 2;
+    if (1 !== fd && 2 !== fd) {
+      util.deprecate(function() {
+      }, "except for stderr(2) and stdout(1), any other usage of DEBUG_FD is deprecated. Override debug.log if you want to use a different log function (https://git.io/debug_fd)")();
+    }
+    var stream = 1 === fd ? process.stdout : 2 === fd ? process.stderr : createWritableStdioStream(fd);
+    function useColors() {
+      return "colors" in exports2.inspectOpts ? Boolean(exports2.inspectOpts.colors) : tty.isatty(fd);
+    }
+    exports2.formatters.o = function(v) {
+      this.inspectOpts.colors = this.useColors;
+      return util.inspect(v, this.inspectOpts).split("\n").map(function(str) {
+        return str.trim();
+      }).join(" ");
+    };
+    exports2.formatters.O = function(v) {
+      this.inspectOpts.colors = this.useColors;
+      return util.inspect(v, this.inspectOpts);
+    };
+    function formatArgs(args) {
+      var name = this.namespace;
+      var useColors2 = this.useColors;
+      if (useColors2) {
+        var c = this.color;
+        var prefix = "  \x1B[3" + c + ";1m" + name + " \x1B[0m";
+        args[0] = prefix + args[0].split("\n").join("\n" + prefix);
+        args.push("\x1B[3" + c + "m+" + exports2.humanize(this.diff) + "\x1B[0m");
+      } else {
+        args[0] = (/* @__PURE__ */ new Date()).toUTCString() + " " + name + " " + args[0];
+      }
+    }
+    function log() {
+      return stream.write(util.format.apply(util, arguments) + "\n");
+    }
+    function save(namespaces) {
+      if (null == namespaces) {
+        delete process.env.DEBUG;
+      } else {
+        process.env.DEBUG = namespaces;
+      }
+    }
+    function load() {
+      return process.env.DEBUG;
+    }
+    function createWritableStdioStream(fd2) {
+      var stream2;
+      var tty_wrap = process.binding("tty_wrap");
+      switch (tty_wrap.guessHandleType(fd2)) {
+        case "TTY":
+          stream2 = new tty.WriteStream(fd2);
+          stream2._type = "tty";
+          if (stream2._handle && stream2._handle.unref) {
+            stream2._handle.unref();
+          }
+          break;
+        case "FILE":
+          var fs2 = require("fs");
+          stream2 = new fs2.SyncWriteStream(fd2, { autoClose: false });
+          stream2._type = "fs";
+          break;
+        case "PIPE":
+        case "TCP":
+          var net3 = require("net");
+          stream2 = new net3.Socket({
+            fd: fd2,
+            readable: false,
+            writable: true
+          });
+          stream2.readable = false;
+          stream2.read = null;
+          stream2._type = "pipe";
+          if (stream2._handle && stream2._handle.unref) {
+            stream2._handle.unref();
+          }
+          break;
+        default:
+          throw new Error("Implement me. Unknown stream file type!");
+      }
+      stream2.fd = fd2;
+      stream2._isStdio = true;
+      return stream2;
+    }
+    function init(debug3) {
+      debug3.inspectOpts = {};
+      var keys = Object.keys(exports2.inspectOpts);
+      for (var i = 0; i < keys.length; i++) {
+        debug3.inspectOpts[keys[i]] = exports2.inspectOpts[keys[i]];
+      }
+    }
+    exports2.enable(load());
+  }
+});
+
+// node_modules/express/node_modules/debug/src/index.js
+var require_src3 = __commonJS({
+  "node_modules/express/node_modules/debug/src/index.js"(exports2, module2) {
+    if (typeof process !== "undefined" && process.type === "renderer") {
+      module2.exports = require_browser3();
+    } else {
+      module2.exports = require_node3();
     }
   }
 });
@@ -18361,7 +19209,7 @@ var require_layer = __commonJS({
   "node_modules/express/lib/router/layer.js"(exports2, module2) {
     "use strict";
     var pathRegexp = require_path_to_regexp();
-    var debug3 = require_src()("express:router:layer");
+    var debug3 = require_src3()("express:router:layer");
     var hasOwnProperty = Object.prototype.hasOwnProperty;
     module2.exports = Layer;
     function Layer(path2, options, fn) {
@@ -18499,7 +19347,7 @@ var require_methods = __commonJS({
 var require_route = __commonJS({
   "node_modules/express/lib/router/route.js"(exports2, module2) {
     "use strict";
-    var debug3 = require_src()("express:router:route");
+    var debug3 = require_src3()("express:router:route");
     var flatten = require_array_flatten();
     var Layer = require_layer();
     var methods = require_methods();
@@ -18629,7 +19477,7 @@ var require_router = __commonJS({
     var Layer = require_layer();
     var methods = require_methods();
     var mixin = require_utils_merge();
-    var debug3 = require_src()("express:router");
+    var debug3 = require_src3()("express:router");
     var deprecate = require_depd()("express");
     var flatten = require_array_flatten();
     var parseUrl = require_parseurl();
@@ -19056,7 +19904,7 @@ var require_query = __commonJS({
 var require_view = __commonJS({
   "node_modules/express/lib/view.js"(exports2, module2) {
     "use strict";
-    var debug3 = require_src()("express:view");
+    var debug3 = require_src3()("express:view");
     var path2 = require("path");
     var fs2 = require("fs");
     var dirname = path2.dirname;
@@ -19353,6 +20201,430 @@ var require_content_disposition = __commonJS({
   }
 });
 
+// node_modules/send/node_modules/debug/node_modules/ms/index.js
+var require_ms4 = __commonJS({
+  "node_modules/send/node_modules/debug/node_modules/ms/index.js"(exports2, module2) {
+    var s = 1e3;
+    var m = s * 60;
+    var h = m * 60;
+    var d = h * 24;
+    var y = d * 365.25;
+    module2.exports = function(val, options) {
+      options = options || {};
+      var type = typeof val;
+      if (type === "string" && val.length > 0) {
+        return parse(val);
+      } else if (type === "number" && isNaN(val) === false) {
+        return options.long ? fmtLong(val) : fmtShort(val);
+      }
+      throw new Error(
+        "val is not a non-empty string or a valid number. val=" + JSON.stringify(val)
+      );
+    };
+    function parse(str) {
+      str = String(str);
+      if (str.length > 100) {
+        return;
+      }
+      var match = /^((?:\d+)?\.?\d+) *(milliseconds?|msecs?|ms|seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h|days?|d|years?|yrs?|y)?$/i.exec(
+        str
+      );
+      if (!match) {
+        return;
+      }
+      var n = parseFloat(match[1]);
+      var type = (match[2] || "ms").toLowerCase();
+      switch (type) {
+        case "years":
+        case "year":
+        case "yrs":
+        case "yr":
+        case "y":
+          return n * y;
+        case "days":
+        case "day":
+        case "d":
+          return n * d;
+        case "hours":
+        case "hour":
+        case "hrs":
+        case "hr":
+        case "h":
+          return n * h;
+        case "minutes":
+        case "minute":
+        case "mins":
+        case "min":
+        case "m":
+          return n * m;
+        case "seconds":
+        case "second":
+        case "secs":
+        case "sec":
+        case "s":
+          return n * s;
+        case "milliseconds":
+        case "millisecond":
+        case "msecs":
+        case "msec":
+        case "ms":
+          return n;
+        default:
+          return void 0;
+      }
+    }
+    function fmtShort(ms) {
+      if (ms >= d) {
+        return Math.round(ms / d) + "d";
+      }
+      if (ms >= h) {
+        return Math.round(ms / h) + "h";
+      }
+      if (ms >= m) {
+        return Math.round(ms / m) + "m";
+      }
+      if (ms >= s) {
+        return Math.round(ms / s) + "s";
+      }
+      return ms + "ms";
+    }
+    function fmtLong(ms) {
+      return plural(ms, d, "day") || plural(ms, h, "hour") || plural(ms, m, "minute") || plural(ms, s, "second") || ms + " ms";
+    }
+    function plural(ms, n, name) {
+      if (ms < n) {
+        return;
+      }
+      if (ms < n * 1.5) {
+        return Math.floor(ms / n) + " " + name;
+      }
+      return Math.ceil(ms / n) + " " + name + "s";
+    }
+  }
+});
+
+// node_modules/send/node_modules/debug/src/debug.js
+var require_debug4 = __commonJS({
+  "node_modules/send/node_modules/debug/src/debug.js"(exports2, module2) {
+    exports2 = module2.exports = createDebug3.debug = createDebug3["default"] = createDebug3;
+    exports2.coerce = coerce;
+    exports2.disable = disable;
+    exports2.enable = enable;
+    exports2.enabled = enabled;
+    exports2.humanize = require_ms4();
+    exports2.names = [];
+    exports2.skips = [];
+    exports2.formatters = {};
+    var prevTime;
+    function selectColor(namespace) {
+      var hash = 0, i;
+      for (i in namespace) {
+        hash = (hash << 5) - hash + namespace.charCodeAt(i);
+        hash |= 0;
+      }
+      return exports2.colors[Math.abs(hash) % exports2.colors.length];
+    }
+    function createDebug3(namespace) {
+      function debug3() {
+        if (!debug3.enabled) return;
+        var self = debug3;
+        var curr = +/* @__PURE__ */ new Date();
+        var ms = curr - (prevTime || curr);
+        self.diff = ms;
+        self.prev = prevTime;
+        self.curr = curr;
+        prevTime = curr;
+        var args = new Array(arguments.length);
+        for (var i = 0; i < args.length; i++) {
+          args[i] = arguments[i];
+        }
+        args[0] = exports2.coerce(args[0]);
+        if ("string" !== typeof args[0]) {
+          args.unshift("%O");
+        }
+        var index = 0;
+        args[0] = args[0].replace(/%([a-zA-Z%])/g, function(match, format) {
+          if (match === "%%") return match;
+          index++;
+          var formatter = exports2.formatters[format];
+          if ("function" === typeof formatter) {
+            var val = args[index];
+            match = formatter.call(self, val);
+            args.splice(index, 1);
+            index--;
+          }
+          return match;
+        });
+        exports2.formatArgs.call(self, args);
+        var logFn = debug3.log || exports2.log || console.log.bind(console);
+        logFn.apply(self, args);
+      }
+      debug3.namespace = namespace;
+      debug3.enabled = exports2.enabled(namespace);
+      debug3.useColors = exports2.useColors();
+      debug3.color = selectColor(namespace);
+      if ("function" === typeof exports2.init) {
+        exports2.init(debug3);
+      }
+      return debug3;
+    }
+    function enable(namespaces) {
+      exports2.save(namespaces);
+      exports2.names = [];
+      exports2.skips = [];
+      var split = (typeof namespaces === "string" ? namespaces : "").split(/[\s,]+/);
+      var len = split.length;
+      for (var i = 0; i < len; i++) {
+        if (!split[i]) continue;
+        namespaces = split[i].replace(/\*/g, ".*?");
+        if (namespaces[0] === "-") {
+          exports2.skips.push(new RegExp("^" + namespaces.substr(1) + "$"));
+        } else {
+          exports2.names.push(new RegExp("^" + namespaces + "$"));
+        }
+      }
+    }
+    function disable() {
+      exports2.enable("");
+    }
+    function enabled(name) {
+      var i, len;
+      for (i = 0, len = exports2.skips.length; i < len; i++) {
+        if (exports2.skips[i].test(name)) {
+          return false;
+        }
+      }
+      for (i = 0, len = exports2.names.length; i < len; i++) {
+        if (exports2.names[i].test(name)) {
+          return true;
+        }
+      }
+      return false;
+    }
+    function coerce(val) {
+      if (val instanceof Error) return val.stack || val.message;
+      return val;
+    }
+  }
+});
+
+// node_modules/send/node_modules/debug/src/browser.js
+var require_browser4 = __commonJS({
+  "node_modules/send/node_modules/debug/src/browser.js"(exports2, module2) {
+    exports2 = module2.exports = require_debug4();
+    exports2.log = log;
+    exports2.formatArgs = formatArgs;
+    exports2.save = save;
+    exports2.load = load;
+    exports2.useColors = useColors;
+    exports2.storage = "undefined" != typeof chrome && "undefined" != typeof chrome.storage ? chrome.storage.local : localstorage();
+    exports2.colors = [
+      "lightseagreen",
+      "forestgreen",
+      "goldenrod",
+      "dodgerblue",
+      "darkorchid",
+      "crimson"
+    ];
+    function useColors() {
+      if (typeof window !== "undefined" && window.process && window.process.type === "renderer") {
+        return true;
+      }
+      return typeof document !== "undefined" && document.documentElement && document.documentElement.style && document.documentElement.style.WebkitAppearance || // is firebug? http://stackoverflow.com/a/398120/376773
+      typeof window !== "undefined" && window.console && (window.console.firebug || window.console.exception && window.console.table) || // is firefox >= v31?
+      // https://developer.mozilla.org/en-US/docs/Tools/Web_Console#Styling_messages
+      typeof navigator !== "undefined" && navigator.userAgent && navigator.userAgent.toLowerCase().match(/firefox\/(\d+)/) && parseInt(RegExp.$1, 10) >= 31 || // double check webkit in userAgent just in case we are in a worker
+      typeof navigator !== "undefined" && navigator.userAgent && navigator.userAgent.toLowerCase().match(/applewebkit\/(\d+)/);
+    }
+    exports2.formatters.j = function(v) {
+      try {
+        return JSON.stringify(v);
+      } catch (err) {
+        return "[UnexpectedJSONParseError]: " + err.message;
+      }
+    };
+    function formatArgs(args) {
+      var useColors2 = this.useColors;
+      args[0] = (useColors2 ? "%c" : "") + this.namespace + (useColors2 ? " %c" : " ") + args[0] + (useColors2 ? "%c " : " ") + "+" + exports2.humanize(this.diff);
+      if (!useColors2) return;
+      var c = "color: " + this.color;
+      args.splice(1, 0, c, "color: inherit");
+      var index = 0;
+      var lastC = 0;
+      args[0].replace(/%[a-zA-Z%]/g, function(match) {
+        if ("%%" === match) return;
+        index++;
+        if ("%c" === match) {
+          lastC = index;
+        }
+      });
+      args.splice(lastC, 0, c);
+    }
+    function log() {
+      return "object" === typeof console && console.log && Function.prototype.apply.call(console.log, console, arguments);
+    }
+    function save(namespaces) {
+      try {
+        if (null == namespaces) {
+          exports2.storage.removeItem("debug");
+        } else {
+          exports2.storage.debug = namespaces;
+        }
+      } catch (e) {
+      }
+    }
+    function load() {
+      var r;
+      try {
+        r = exports2.storage.debug;
+      } catch (e) {
+      }
+      if (!r && typeof process !== "undefined" && "env" in process) {
+        r = process.env.DEBUG;
+      }
+      return r;
+    }
+    exports2.enable(load());
+    function localstorage() {
+      try {
+        return window.localStorage;
+      } catch (e) {
+      }
+    }
+  }
+});
+
+// node_modules/send/node_modules/debug/src/node.js
+var require_node4 = __commonJS({
+  "node_modules/send/node_modules/debug/src/node.js"(exports2, module2) {
+    var tty = require("tty");
+    var util = require("util");
+    exports2 = module2.exports = require_debug4();
+    exports2.init = init;
+    exports2.log = log;
+    exports2.formatArgs = formatArgs;
+    exports2.save = save;
+    exports2.load = load;
+    exports2.useColors = useColors;
+    exports2.colors = [6, 2, 3, 4, 5, 1];
+    exports2.inspectOpts = Object.keys(process.env).filter(function(key) {
+      return /^debug_/i.test(key);
+    }).reduce(function(obj, key) {
+      var prop = key.substring(6).toLowerCase().replace(/_([a-z])/g, function(_, k) {
+        return k.toUpperCase();
+      });
+      var val = process.env[key];
+      if (/^(yes|on|true|enabled)$/i.test(val)) val = true;
+      else if (/^(no|off|false|disabled)$/i.test(val)) val = false;
+      else if (val === "null") val = null;
+      else val = Number(val);
+      obj[prop] = val;
+      return obj;
+    }, {});
+    var fd = parseInt(process.env.DEBUG_FD, 10) || 2;
+    if (1 !== fd && 2 !== fd) {
+      util.deprecate(function() {
+      }, "except for stderr(2) and stdout(1), any other usage of DEBUG_FD is deprecated. Override debug.log if you want to use a different log function (https://git.io/debug_fd)")();
+    }
+    var stream = 1 === fd ? process.stdout : 2 === fd ? process.stderr : createWritableStdioStream(fd);
+    function useColors() {
+      return "colors" in exports2.inspectOpts ? Boolean(exports2.inspectOpts.colors) : tty.isatty(fd);
+    }
+    exports2.formatters.o = function(v) {
+      this.inspectOpts.colors = this.useColors;
+      return util.inspect(v, this.inspectOpts).split("\n").map(function(str) {
+        return str.trim();
+      }).join(" ");
+    };
+    exports2.formatters.O = function(v) {
+      this.inspectOpts.colors = this.useColors;
+      return util.inspect(v, this.inspectOpts);
+    };
+    function formatArgs(args) {
+      var name = this.namespace;
+      var useColors2 = this.useColors;
+      if (useColors2) {
+        var c = this.color;
+        var prefix = "  \x1B[3" + c + ";1m" + name + " \x1B[0m";
+        args[0] = prefix + args[0].split("\n").join("\n" + prefix);
+        args.push("\x1B[3" + c + "m+" + exports2.humanize(this.diff) + "\x1B[0m");
+      } else {
+        args[0] = (/* @__PURE__ */ new Date()).toUTCString() + " " + name + " " + args[0];
+      }
+    }
+    function log() {
+      return stream.write(util.format.apply(util, arguments) + "\n");
+    }
+    function save(namespaces) {
+      if (null == namespaces) {
+        delete process.env.DEBUG;
+      } else {
+        process.env.DEBUG = namespaces;
+      }
+    }
+    function load() {
+      return process.env.DEBUG;
+    }
+    function createWritableStdioStream(fd2) {
+      var stream2;
+      var tty_wrap = process.binding("tty_wrap");
+      switch (tty_wrap.guessHandleType(fd2)) {
+        case "TTY":
+          stream2 = new tty.WriteStream(fd2);
+          stream2._type = "tty";
+          if (stream2._handle && stream2._handle.unref) {
+            stream2._handle.unref();
+          }
+          break;
+        case "FILE":
+          var fs2 = require("fs");
+          stream2 = new fs2.SyncWriteStream(fd2, { autoClose: false });
+          stream2._type = "fs";
+          break;
+        case "PIPE":
+        case "TCP":
+          var net3 = require("net");
+          stream2 = new net3.Socket({
+            fd: fd2,
+            readable: false,
+            writable: true
+          });
+          stream2.readable = false;
+          stream2.read = null;
+          stream2._type = "pipe";
+          if (stream2._handle && stream2._handle.unref) {
+            stream2._handle.unref();
+          }
+          break;
+        default:
+          throw new Error("Implement me. Unknown stream file type!");
+      }
+      stream2.fd = fd2;
+      stream2._isStdio = true;
+      return stream2;
+    }
+    function init(debug3) {
+      debug3.inspectOpts = {};
+      var keys = Object.keys(exports2.inspectOpts);
+      for (var i = 0; i < keys.length; i++) {
+        debug3.inspectOpts[keys[i]] = exports2.inspectOpts[keys[i]];
+      }
+    }
+    exports2.enable(load());
+  }
+});
+
+// node_modules/send/node_modules/debug/src/index.js
+var require_src4 = __commonJS({
+  "node_modules/send/node_modules/debug/src/index.js"(exports2, module2) {
+    if (typeof process !== "undefined" && process.type === "renderer") {
+      module2.exports = require_browser4();
+    } else {
+      module2.exports = require_node4();
+    }
+  }
+});
+
 // node_modules/etag/index.js
 var require_etag = __commonJS({
   "node_modules/etag/index.js"(exports2, module2) {
@@ -19529,9 +20801,9 @@ var require_mime = __commonJS({
   }
 });
 
-// node_modules/send/node_modules/ms/index.js
-var require_ms2 = __commonJS({
-  "node_modules/send/node_modules/ms/index.js"(exports2, module2) {
+// node_modules/ms/index.js
+var require_ms5 = __commonJS({
+  "node_modules/ms/index.js"(exports2, module2) {
     var s = 1e3;
     var m = s * 60;
     var h = m * 60;
@@ -19731,7 +21003,7 @@ var require_send = __commonJS({
   "node_modules/send/index.js"(exports2, module2) {
     "use strict";
     var createError = require_http_errors();
-    var debug3 = require_src()("send");
+    var debug3 = require_src4()("send");
     var deprecate = require_depd()("send");
     var destroy = require_destroy();
     var encodeUrl = require_encodeurl();
@@ -19740,7 +21012,7 @@ var require_send = __commonJS({
     var fresh = require_fresh();
     var fs2 = require("fs");
     var mime = require_mime();
-    var ms = require_ms2();
+    var ms = require_ms5();
     var onFinished = require_on_finished();
     var parseRange = require_range_parser();
     var path2 = require("path");
@@ -21262,7 +22534,7 @@ var require_application = __commonJS({
     var methods = require_methods();
     var middleware = require_init();
     var query = require_query();
-    var debug3 = require_src()("express:application");
+    var debug3 = require_src3()("express:application");
     var View = require_view();
     var http3 = require("http");
     var compileETag = require_utils2().compileETag;
@@ -28198,125 +29470,9 @@ var require_main = __commonJS({
   }
 });
 
-// node_modules/web-push/node_modules/ms/index.js
-var require_ms3 = __commonJS({
-  "node_modules/web-push/node_modules/ms/index.js"(exports2, module2) {
-    var s = 1e3;
-    var m = s * 60;
-    var h = m * 60;
-    var d = h * 24;
-    var w = d * 7;
-    var y = d * 365.25;
-    module2.exports = function(val, options) {
-      options = options || {};
-      var type = typeof val;
-      if (type === "string" && val.length > 0) {
-        return parse(val);
-      } else if (type === "number" && isFinite(val)) {
-        return options.long ? fmtLong(val) : fmtShort(val);
-      }
-      throw new Error(
-        "val is not a non-empty string or a valid number. val=" + JSON.stringify(val)
-      );
-    };
-    function parse(str) {
-      str = String(str);
-      if (str.length > 100) {
-        return;
-      }
-      var match = /^(-?(?:\d+)?\.?\d+) *(milliseconds?|msecs?|ms|seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h|days?|d|weeks?|w|years?|yrs?|y)?$/i.exec(
-        str
-      );
-      if (!match) {
-        return;
-      }
-      var n = parseFloat(match[1]);
-      var type = (match[2] || "ms").toLowerCase();
-      switch (type) {
-        case "years":
-        case "year":
-        case "yrs":
-        case "yr":
-        case "y":
-          return n * y;
-        case "weeks":
-        case "week":
-        case "w":
-          return n * w;
-        case "days":
-        case "day":
-        case "d":
-          return n * d;
-        case "hours":
-        case "hour":
-        case "hrs":
-        case "hr":
-        case "h":
-          return n * h;
-        case "minutes":
-        case "minute":
-        case "mins":
-        case "min":
-        case "m":
-          return n * m;
-        case "seconds":
-        case "second":
-        case "secs":
-        case "sec":
-        case "s":
-          return n * s;
-        case "milliseconds":
-        case "millisecond":
-        case "msecs":
-        case "msec":
-        case "ms":
-          return n;
-        default:
-          return void 0;
-      }
-    }
-    function fmtShort(ms) {
-      var msAbs = Math.abs(ms);
-      if (msAbs >= d) {
-        return Math.round(ms / d) + "d";
-      }
-      if (msAbs >= h) {
-        return Math.round(ms / h) + "h";
-      }
-      if (msAbs >= m) {
-        return Math.round(ms / m) + "m";
-      }
-      if (msAbs >= s) {
-        return Math.round(ms / s) + "s";
-      }
-      return ms + "ms";
-    }
-    function fmtLong(ms) {
-      var msAbs = Math.abs(ms);
-      if (msAbs >= d) {
-        return plural(ms, msAbs, d, "day");
-      }
-      if (msAbs >= h) {
-        return plural(ms, msAbs, h, "hour");
-      }
-      if (msAbs >= m) {
-        return plural(ms, msAbs, m, "minute");
-      }
-      if (msAbs >= s) {
-        return plural(ms, msAbs, s, "second");
-      }
-      return ms + " ms";
-    }
-    function plural(ms, msAbs, n, name) {
-      var isPlural = msAbs >= n * 1.5;
-      return Math.round(ms / n) + " " + name + (isPlural ? "s" : "");
-    }
-  }
-});
-
-// node_modules/web-push/node_modules/debug/src/common.js
+// node_modules/debug/src/common.js
 var require_common = __commonJS({
-  "node_modules/web-push/node_modules/debug/src/common.js"(exports2, module2) {
+  "node_modules/debug/src/common.js"(exports2, module2) {
     function setup(env) {
       createDebug3.debug = createDebug3;
       createDebug3.default = createDebug3;
@@ -28324,7 +29480,7 @@ var require_common = __commonJS({
       createDebug3.disable = disable;
       createDebug3.enable = enable;
       createDebug3.enabled = enabled;
-      createDebug3.humanize = require_ms3();
+      createDebug3.humanize = require_ms5();
       createDebug3.destroy = destroy;
       Object.keys(env).forEach((key) => {
         createDebug3[key] = env[key];
@@ -28491,9 +29647,9 @@ var require_common = __commonJS({
   }
 });
 
-// node_modules/web-push/node_modules/debug/src/browser.js
-var require_browser2 = __commonJS({
-  "node_modules/web-push/node_modules/debug/src/browser.js"(exports2, module2) {
+// node_modules/debug/src/browser.js
+var require_browser5 = __commonJS({
+  "node_modules/debug/src/browser.js"(exports2, module2) {
     exports2.formatArgs = formatArgs;
     exports2.save = save;
     exports2.load = load;
@@ -28661,9 +29817,9 @@ var require_browser2 = __commonJS({
   }
 });
 
-// node_modules/web-push/node_modules/debug/src/node.js
-var require_node2 = __commonJS({
-  "node_modules/web-push/node_modules/debug/src/node.js"(exports2, module2) {
+// node_modules/debug/src/node.js
+var require_node5 = __commonJS({
+  "node_modules/debug/src/node.js"(exports2, module2) {
     var tty = require("tty");
     var util = require("util");
     exports2.init = init;
@@ -28835,13 +29991,13 @@ var require_node2 = __commonJS({
   }
 });
 
-// node_modules/web-push/node_modules/debug/src/index.js
-var require_src2 = __commonJS({
-  "node_modules/web-push/node_modules/debug/src/index.js"(exports2, module2) {
+// node_modules/debug/src/index.js
+var require_src5 = __commonJS({
+  "node_modules/debug/src/index.js"(exports2, module2) {
     if (typeof process === "undefined" || process.type === "renderer" || process.browser === true || process.__nwjs) {
-      module2.exports = require_browser2();
+      module2.exports = require_browser5();
     } else {
-      module2.exports = require_node2();
+      module2.exports = require_node5();
     }
   }
 });
@@ -31900,7 +33056,7 @@ var require_minimalistic_assert = __commonJS({
 });
 
 // node_modules/asn1.js/lib/asn1/base/node.js
-var require_node3 = __commonJS({
+var require_node6 = __commonJS({
   "node_modules/asn1.js/lib/asn1/base/node.js"(exports2, module2) {
     "use strict";
     var Reporter = require_reporter().Reporter;
@@ -32496,7 +33652,7 @@ var require_der2 = __commonJS({
     "use strict";
     var inherits = require_inherits();
     var Buffer2 = require_safer().Buffer;
-    var Node = require_node3();
+    var Node = require_node6();
     var der = require_der();
     function DEREncoder(entity) {
       this.enc = "der";
@@ -32762,7 +33918,7 @@ var require_der3 = __commonJS({
     var inherits = require_inherits();
     var bignum = require_bn();
     var DecoderBuffer = require_buffer().DecoderBuffer;
-    var Node = require_node3();
+    var Node = require_node6();
     var der = require_der();
     function DERDecoder(entity) {
       this.enc = "der";
@@ -33140,7 +34296,7 @@ var require_base = __commonJS({
     base.Reporter = require_reporter().Reporter;
     base.DecoderBuffer = require_buffer().DecoderBuffer;
     base.EncoderBuffer = require_buffer().EncoderBuffer;
-    base.Node = require_node3();
+    base.Node = require_node6();
   }
 });
 
@@ -34354,7 +35510,7 @@ var import_node_https = __toESM(require("node:https"), 1);
 var net2 = __toESM(require("net"), 1);
 var tls = __toESM(require("tls"), 1);
 var import_assert = __toESM(require("assert"), 1);
-var import_debug2 = __toESM(require_src2(), 1);
+var import_debug2 = __toESM(require_src5(), 1);
 
 // node_modules/web-push/node_modules/agent-base/dist/index.js
 var net = __toESM(require("net"), 1);
@@ -34477,7 +35633,7 @@ var Agent2 = class extends http.Agent {
 var import_url = require("url");
 
 // node_modules/web-push/node_modules/https-proxy-agent/dist/parse-proxy-response.js
-var import_debug = __toESM(require_src2(), 1);
+var import_debug = __toESM(require_src5(), 1);
 var debug = (0, import_debug.default)("https-proxy-agent:parse-proxy-response");
 function parseProxyResponse(socket) {
   return new Promise((resolve, reject) => {
@@ -35382,7 +36538,11 @@ function detectPlatformSuffix() {
   return process.platform;
 }
 var PLATFORM_SUFFIX = detectPlatformSuffix();
-var CURRENT_APP_VERSION = `${BASE_APP_VERSION}-${PLATFORM_SUFFIX}`;
+var APP_EDITION = "Simplifiarr fork";
+var UPSTREAM_REPO = "ai-mayhemyt/mediagrabber";
+var UPDATE_REPO = (process.env.MEDIAGRABBER_UPDATE_REPO || "Simplifiarr/mediagrabber").trim();
+var UPDATE_BRANCH = (process.env.MEDIAGRABBER_UPDATE_BRANCH || "mediagrabber").trim();
+var CURRENT_APP_VERSION = `${BASE_APP_VERSION}-fork-${PLATFORM_SUFFIX}`;
 var DEFAULT_UPDATE_CHANNEL = process.env.MEDIAGRABBER_UPDATE_CHANNEL === "nightly" ? "nightly" : process.env.MEDIAGRABBER_UPDATE_CHANNEL === "stable" ? "stable" : /pre|nightly|rc|alpha|beta|dev/i.test(BASE_APP_VERSION) ? "nightly" : "stable";
 if (process.argv.includes("--version") || process.argv.includes("-v")) {
   console.log(`MediaGrabber ${CURRENT_APP_VERSION}`);
@@ -35413,7 +36573,7 @@ var QUEUE_FILE = import_path.default.join(STATE_DIR, "queue.json");
 var USERS_FILE = import_path.default.join(STATE_DIR, "users.json");
 var SCHEDULE_FILE = import_path.default.join(STATE_DIR, "scheduled_jobs.json");
 var TOKENS_FILE = import_path.default.join(STATE_DIR, "api_tokens.json");
-var NETWATCH_FILE = import_path.default.join(STATE_DIR, "netwatch.json");
+var SESSIONS_FILE = import_path.default.join(STATE_DIR, "sessions.json");
 var VAPID_FILE = import_path.default.join(STATE_DIR, "vapid.json");
 var PUSH_SUBS_FILE = import_path.default.join(STATE_DIR, "push_subscriptions.json");
 var YOUTUBE_FEEDS_FILE = import_path.default.join(STATE_DIR, "youtube_feeds.json");
@@ -35500,6 +36660,108 @@ function resolveJobBaseDir(engine, settings) {
   }
   return isSafeLibraryBasePath(settings?.yt_base_path) || YT_DIR;
 }
+var LAYOUT_MODE = {
+  episode: "video",
+  movie: "video",
+  musicvideo: "video",
+  album: "audio",
+  audiobook: "audio",
+  podcast: "audio"
+};
+var LIBRARY_TAGS = [
+  { id: "youtube", label: "YouTube", mode: "video", layout: "episode" },
+  { id: "movies", label: "Movies", mode: "video", layout: "movie" },
+  { id: "tv", label: "TV", mode: "video", layout: "episode" },
+  { id: "music_videos", label: "Music Videos", mode: "video", layout: "musicvideo" },
+  { id: "music", label: "Music", mode: "audio", layout: "album" },
+  { id: "audiobooks", label: "Audiobooks", mode: "audio", layout: "audiobook" },
+  { id: "podcasts", label: "Podcasts", mode: "audio", layout: "podcast" }
+];
+function isLibraryLayout(value) {
+  return typeof value === "string" && value in LAYOUT_MODE;
+}
+function getLibraryTags(settings) {
+  const s = settings || readJson(SETTINGS_FILE, {});
+  const custom = (Array.isArray(s.library_custom_tags) ? s.library_custom_tags : []).filter((t) => t && typeof t.id === "string" && t.id.startsWith("custom-") && isLibraryLayout(t.layout)).map((t) => ({
+    id: t.id,
+    label: String(t.label || t.id),
+    layout: t.layout,
+    mode: LAYOUT_MODE[t.layout],
+    custom: true
+  }));
+  return [...LIBRARY_TAGS, ...custom];
+}
+function findLibraryTag(tag, settings) {
+  return typeof tag === "string" ? getLibraryTags(settings).find((t) => t.id === tag) : void 0;
+}
+function isLibraryTag(value) {
+  return Boolean(findLibraryTag(value));
+}
+function libraryTagMode(tag) {
+  return findLibraryTag(tag)?.mode || "video";
+}
+function libraryTagLayout(tag) {
+  return findLibraryTag(tag)?.layout || "episode";
+}
+function customTagId(label) {
+  const slug = label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  return `custom-${slug || "library"}`;
+}
+function getLibraryConfig(settings) {
+  const s = settings || readJson(SETTINGS_FILE, {});
+  if (Array.isArray(s.library_drives) && s.library_drives.length > 0) {
+    return {
+      drives: s.library_drives,
+      defaults: s.library_tag_defaults || {},
+      migrated: false
+    };
+  }
+  const drive = {
+    name: "Current folders",
+    root: "",
+    enabled: true,
+    paths: {
+      youtube: isSafeLibraryBasePath(s.yt_base_path) || YT_DIR,
+      music: isSafeLibraryBasePath(s.music_base_path) || MUSIC_DIR
+    }
+  };
+  return { drives: [drive], defaults: { youtube: drive.name, music: drive.name }, migrated: true };
+}
+function defaultTagFor(mode, engine) {
+  if (engine === "SPOTIFY" || mode === "audio") return "music";
+  return "youtube";
+}
+function resolveTagDestination(tag, driveName, settings) {
+  const cfg = getLibraryConfig(settings);
+  const label = findLibraryTag(tag, settings)?.label || tag;
+  const enabled = cfg.drives.filter((d) => d.enabled !== false);
+  const wanted = driveName || cfg.defaults[tag];
+  let drive = wanted ? enabled.find((d) => d.name === wanted) : void 0;
+  if (!drive && !wanted) {
+    const withPath = enabled.filter((d) => String(d.paths?.[tag] || "").trim());
+    if (withPath.length === 1) drive = withPath[0];
+  }
+  if (!drive) {
+    throw new Error(
+      wanted ? `Drive "${wanted}" is not set up or is turned off (Settings > Library folders).` : `Pick a default drive for ${label} in Settings > Library folders.`
+    );
+  }
+  const dir = isSafeLibraryBasePath(drive.paths?.[tag]);
+  if (!dir) {
+    throw new Error(`No ${label} folder is set for ${drive.name} (Settings > Library folders).`);
+  }
+  return { dir, drive: drive.name, tag };
+}
+function allLibraryFolders(settings) {
+  const out = [];
+  for (const d of getLibraryConfig(settings).drives) {
+    for (const p of Object.values(d.paths || {})) {
+      const safe = isSafeLibraryBasePath(p);
+      if (safe) out.push(safe);
+    }
+  }
+  return out;
+}
 function getAllowedLibraryRoots(settings) {
   const s = settings || readJson(SETTINGS_FILE, {});
   const candidates = [
@@ -35507,7 +36769,8 @@ function getAllowedLibraryRoots(settings) {
     SYSTEM_TMP_GRAB_DIR,
     isSafeLibraryBasePath(s?.yt_base_path) || YT_DIR,
     isSafeLibraryBasePath(s?.music_base_path) || MUSIC_DIR,
-    isSafeLibraryBasePath(s?.gallery_base_path) || GALLERY_DIR
+    isSafeLibraryBasePath(s?.gallery_base_path) || GALLERY_DIR,
+    ...allLibraryFolders(s)
   ];
   return Array.from(new Set(candidates.map((p) => import_path.default.resolve(p))));
 }
@@ -35527,18 +36790,45 @@ function safePathWithinLibraries(targetPath, settings) {
   }
   return null;
 }
+function copyFileAtomic(src, dest) {
+  const tmp = `${dest}.mgcopy-${process.pid}`;
+  try {
+    import_fs.default.copyFileSync(src, tmp);
+    import_fs.default.renameSync(tmp, dest);
+  } catch (err) {
+    try {
+      import_fs.default.unlinkSync(tmp);
+    } catch {
+    }
+    throw err;
+  }
+}
+function inheritFolderPermissions(file) {
+  if (!IS_WINDOWS) return;
+  try {
+    (0, import_child_process.execFileSync)("icacls", [file, "/reset", "/Q"], { stdio: "ignore", windowsHide: true, timeout: 15e3 });
+    return;
+  } catch {
+  }
+  try {
+    copyFileAtomic(file, file);
+  } catch (err) {
+    console.warn(`[mediagrabber] Could not reset permissions on ${file}: ${err?.message || err}`);
+  }
+}
 function moveFileSafe(src, dest) {
   import_fs.default.mkdirSync(import_path.default.dirname(dest), { recursive: true });
   try {
     import_fs.default.renameSync(src, dest);
   } catch (err) {
     if (err?.code === "EXDEV") {
-      import_fs.default.copyFileSync(src, dest);
+      copyFileAtomic(src, dest);
       import_fs.default.unlinkSync(src);
-    } else {
-      throw err;
+      return;
     }
+    throw err;
   }
+  inheritFolderPermissions(dest);
 }
 function getWinExtraToolDirs() {
   const dirs = [];
@@ -35609,6 +36899,10 @@ function buildToolEnv(extra) {
     return {
       ...process.env,
       PATH: mergedPath2,
+      // Python tools (yt-dlp, spotdl, gallery-dl) otherwise print in the console code
+      // page, which garbles names like "Sigur Rós" in their output.
+      PYTHONUTF8: "1",
+      PYTHONIOENCODING: "utf-8",
       ...extra || {}
     };
   }
@@ -35806,7 +37100,8 @@ function sanitizeSegment(input, fallback = "Unknown") {
   return clean || fallback;
 }
 var DEFAULT_YT_NAMING_TEMPLATE = "%(title).150s.%(ext)s";
-var DEFAULT_MUSIC_NAMING_TEMPLATE = "{artist}/{album}/{title}.{ext}";
+var DEFAULT_MUSIC_NAMING_TEMPLATE = "{album-artist}/{album}/{track-number} - {title}.{ext}";
+var OLD_DEFAULT_MUSIC_NAMING_TEMPLATE = "{artist}/{album}/{title}.{ext}";
 var DEFAULT_GALLERY_NAMING_TEMPLATE = "%(title).100s-%(id)s.%(ext)s";
 function sanitizeRateLimit(raw) {
   if (raw === void 0 || raw === null) return "";
@@ -35884,50 +37179,6 @@ function engineToHistorySource(engine, url) {
   if (engine === "GALLERY") return "gallery";
   return "other";
 }
-async function createSampleMediaFile(filePath, title, artist, isAudio) {
-  import_fs.default.mkdirSync(import_path.default.dirname(filePath), { recursive: true });
-  const ext = import_path.default.extname(filePath).toLowerCase();
-  try {
-    if (isAudio || ext === ".mp3" || ext === ".m4a" || ext === ".flac" || ext === ".opus") {
-      await execFileAsync("ffmpeg", [
-        "-y",
-        "-f",
-        "lavfi",
-        "-i",
-        "sine=frequency=440:duration=2",
-        "-metadata",
-        `title=${title}`,
-        "-metadata",
-        `artist=${artist}`,
-        "-q:a",
-        "4",
-        filePath
-      ], { timeout: 1e4 });
-      return;
-    }
-    await execFileAsync("ffmpeg", [
-      "-y",
-      "-f",
-      "lavfi",
-      "-i",
-      "color=c=#161a23:s=640x360:d=2",
-      "-f",
-      "lavfi",
-      "-i",
-      "sine=frequency=330:duration=2",
-      "-metadata",
-      `title=${title}`,
-      "-metadata",
-      `artist=${artist}`,
-      "-shortest",
-      filePath
-    ], { timeout: 1e4 });
-  } catch {
-    import_fs.default.writeFileSync(filePath, `MediaGrabber:${title}:${artist}:${(/* @__PURE__ */ new Date()).toISOString()}
-`);
-  }
-}
-var DEMO_SEED_ENABLED = process.env.MEDIAGRABBER_DEMO_SEED === "1";
 async function seedWorkspace() {
   ensureDirs();
   ensureGrabInitialized();
@@ -35965,11 +37216,6 @@ async function seedWorkspace() {
       plex_url: "",
       plex_token: "",
       plex_section_id: "",
-      smtp_host: "",
-      smtp_port: "587",
-      smtp_user: "",
-      smtp_pass: "",
-      smtp_from: "MediaGrabber <noreply@mediagrabber.local>",
       ytdlp_extra: "",
       spotdl_extra: "",
       gallerydl_extra: "",
@@ -35990,34 +37236,7 @@ async function seedWorkspace() {
     import_fs.default.writeFileSync(SETTINGS_FILE, JSON.stringify(defaultSettings, null, 2));
   }
   if (!import_fs.default.existsSync(USERS_FILE)) {
-    const users = DEMO_SEED_ENABLED ? [
-      {
-        id: "usr-admin-1",
-        username: "christopher",
-        display_name: "Christopher",
-        email: "admin@mediagrabber.local",
-        role: "admin",
-        avatar: DEFAULT_AVATAR,
-        theme: "dark",
-        totp_enabled: false,
-        totp_secret: "",
-        theme_colors: null,
-        password_hash: hashPassword("mediagrabber")
-      },
-      {
-        id: "usr-standard-2",
-        username: "studio_guest",
-        display_name: "Studio Guest",
-        email: "guest@mediagrabber.local",
-        role: "user",
-        avatar: DEFAULT_AVATAR,
-        theme: "dark",
-        totp_enabled: false,
-        totp_secret: "",
-        theme_colors: null,
-        password_hash: hashPassword("guest1234")
-      }
-    ] : [];
+    const users = [];
     import_fs.default.writeFileSync(USERS_FILE, JSON.stringify(users, null, 2));
   }
   if (!import_fs.default.existsSync(RADIOS_FILE)) {
@@ -36045,135 +37264,7 @@ async function seedWorkspace() {
     ];
     import_fs.default.writeFileSync(RADIOS_FILE, JSON.stringify(defaultRadios, null, 2));
   }
-  if (DEMO_SEED_ENABLED) {
-    const ytSampleDir = import_path.default.join(YT_DIR, "Studio_Sessions", "2026");
-    const ytSampleFile = import_path.default.join(ytSampleDir, "Analog_Synth_Mastering_Session.mp4");
-    if (!import_fs.default.existsSync(ytSampleFile)) {
-      await createSampleMediaFile(ytSampleFile, "Analog Synth Mastering Session", "Studio Sessions", false);
-      import_fs.default.writeFileSync(
-        import_path.default.join(ytSampleDir, "Analog_Synth_Mastering_Session.info.json"),
-        JSON.stringify(
-          {
-            title: "Analog Synth Mastering Session",
-            uploader: "Studio Sessions",
-            album: "Mastering Logs",
-            upload_date: "20260412",
-            description: "Walkthrough of modular routing and analog bus compression.",
-            cover_url: DEFAULT_YT_THUMB,
-            webpage_url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
-          },
-          null,
-          2
-        )
-      );
-      const dupFile = import_path.default.join(ytSampleDir, "Analog_Synth_Mastering_Session_copy.mp4");
-      import_fs.default.copyFileSync(ytSampleFile, dupFile);
-    }
-    const musicSampleDir = import_path.default.join(MUSIC_DIR, "Klangwerk", "Cobalt_Architecture");
-    const musicSampleFile = import_path.default.join(musicSampleDir, "01_Beam_Study.mp3");
-    if (!import_fs.default.existsSync(musicSampleFile)) {
-      await createSampleMediaFile(musicSampleFile, "Beam Study", "Klangwerk", true);
-      import_fs.default.writeFileSync(
-        import_path.default.join(musicSampleDir, "01_Beam_Study.info.json"),
-        JSON.stringify(
-          {
-            title: "Beam Study",
-            uploader: "Klangwerk",
-            album: "Cobalt Architecture",
-            upload_date: "20260301",
-            description: "Opening instrumental from Cobalt Architecture LP.",
-            cover_url: DEFAULT_MUSIC_THUMB,
-            webpage_url: "https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC"
-          },
-          null,
-          2
-        )
-      );
-    }
-    const gallerySampleDir = import_path.default.join(GALLERY_DIR, "Alpine_Archive", "2026");
-    const gallerySampleFile = import_path.default.join(gallerySampleDir, "Dawn_Ridge_Sequence.mp4");
-    if (!import_fs.default.existsSync(gallerySampleFile)) {
-      await createSampleMediaFile(gallerySampleFile, "Dawn Ridge Sequence", "Alpine Archive", false);
-      import_fs.default.writeFileSync(
-        import_path.default.join(gallerySampleDir, "Dawn_Ridge_Sequence.info.json"),
-        JSON.stringify(
-          {
-            title: "Dawn Ridge Sequence",
-            uploader: "Alpine Archive",
-            album: "Field Reels",
-            upload_date: "20260218",
-            description: "High-altitude dawn ridge time-lapse reel.",
-            cover_url: DEFAULT_GALLERY_THUMB,
-            webpage_url: "https://www.instagram.com/reel/CxampleReel01/"
-          },
-          null,
-          2
-        )
-      );
-    }
-    const orphanJobDir = import_path.default.join(TMP_DIR, "orphan-job-001");
-    const orphanFile = import_path.default.join(orphanJobDir, "Orphaned_Field_Recording.mp3");
-    if (!import_fs.default.existsSync(orphanFile)) {
-      await createSampleMediaFile(orphanFile, "Orphaned Field Recording", "Field Unit", true);
-      import_fs.default.writeFileSync(
-        import_path.default.join(orphanJobDir, "Orphaned_Field_Recording.info.json"),
-        JSON.stringify(
-          {
-            title: "Orphaned Field Recording",
-            uploader: "Field Unit",
-            album: "Unsorted Captures",
-            upload_date: "20260501",
-            engine: "SPOTIFY",
-            cover_url: DEFAULT_MUSIC_THUMB
-          },
-          null,
-          2
-        )
-      );
-    }
-    if (!import_fs.default.existsSync(ARCHIVE_FILE)) {
-      import_fs.default.writeFileSync(
-        ARCHIVE_FILE,
-        [
-          "youtube dQw4w9WgXcQ",
-          "spotify 4uLU6hMCjMI75M1A2tKUQC",
-          "instagram CxampleReel01"
-        ].join("\n") + "\n"
-      );
-    }
-    if (!import_fs.default.existsSync(HISTORY_FILE)) {
-      const initialHistory = [
-        {
-          id: "hist-1",
-          url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
-          title: "Analog Synth Mastering Session",
-          thumbnail: DEFAULT_YT_THUMB,
-          timestamp: new Date(Date.now() - 36e5 * 5).toISOString(),
-          source: "youtube",
-          file: ytSampleFile
-        },
-        {
-          id: "hist-2",
-          url: "https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC",
-          title: "Klangwerk \u2014 Beam Study",
-          thumbnail: DEFAULT_MUSIC_THUMB,
-          timestamp: new Date(Date.now() - 36e5 * 3).toISOString(),
-          source: "spotify",
-          file: musicSampleFile
-        },
-        {
-          id: "hist-3",
-          url: "https://www.instagram.com/reel/CxampleReel01/",
-          title: "Dawn Ridge Sequence",
-          thumbnail: DEFAULT_GALLERY_THUMB,
-          timestamp: new Date(Date.now() - 36e5).toISOString(),
-          source: "gallery",
-          file: gallerySampleFile
-        }
-      ];
-      import_fs.default.writeFileSync(HISTORY_FILE, JSON.stringify(initialHistory, null, 2));
-    }
-  } else {
+  {
     if (!import_fs.default.existsSync(ARCHIVE_FILE)) {
       import_fs.default.mkdirSync(import_path.default.dirname(ARCHIVE_FILE), { recursive: true });
       import_fs.default.writeFileSync(ARCHIVE_FILE, "");
@@ -36432,7 +37523,7 @@ async function resolveYoutubeChannelId(rawInput) {
     throw new Error(`Unable to look up YouTube channel (HTTP ${pageRes.status}).`);
   }
   const html = await pageRes.text();
-  const idMatch = html.match(/"channelId":"(UC[a-zA-Z0-9_-]{20,})"/) || html.match(/<link[^>]+rel="canonical"[^>]+href="https:\/\/www\.youtube\.com\/channel\/(UC[a-zA-Z0-9_-]{20,})"/i) || html.match(/channel_id=(UC[a-zA-Z0-9_-]{20,})/);
+  const idMatch = html.match(/<link[^>]+rel="canonical"[^>]+href="https:\/\/www\.youtube\.com\/channel\/(UC[a-zA-Z0-9_-]{20,})"/i) || html.match(/"externalId":"(UC[a-zA-Z0-9_-]{20,})"/) || html.match(/<meta[^>]+itemprop="(?:identifier|channelId)"[^>]+content="(UC[a-zA-Z0-9_-]{20,})"/i) || html.match(/"browseId":"(UC[a-zA-Z0-9_-]{20,})"/) || html.match(/"channelId":"(UC[a-zA-Z0-9_-]{20,})"/);
   if (!idMatch) {
     throw new Error("Could not find a YouTube channel ID (UC...) for that handle or URL.");
   }
@@ -36535,8 +37626,78 @@ async function startServer() {
   const activeProcesses = /* @__PURE__ */ new Map();
   const cancelledJobs = /* @__PURE__ */ new Set();
   const jobLogSubscribers = /* @__PURE__ */ new Map();
-  const seededUsers = readJson(USERS_FILE, []);
-  let currentUserId = DEMO_SEED_ENABLED && seededUsers.some((u) => u.id === "usr-admin-1") ? "usr-admin-1" : null;
+  const SESSION_COOKIE = "mg_session";
+  const SESSION_DAYS = 90;
+  let sessionStore = readJson(SESSIONS_FILE, []).filter(
+    (r) => r && typeof r.hash === "string" && r.expires_at > Date.now()
+  );
+  const saveSessions = () => writeJson(SESSIONS_FILE, sessionStore);
+  const hashSessionToken = (t) => import_crypto.default.createHash("sha256").update(t).digest("hex");
+  function readSessionCookie(req) {
+    const header = String(req.headers.cookie || "");
+    for (const part of header.split(";")) {
+      const eq = part.indexOf("=");
+      if (eq > 0 && part.slice(0, eq).trim() === SESSION_COOKIE) {
+        return decodeURIComponent(part.slice(eq + 1).trim());
+      }
+    }
+    return "";
+  }
+  function sessionCookieAttrs(req, maxAgeSec) {
+    const secure = req.secure || String(req.headers["x-forwarded-proto"] || "").startsWith("https");
+    return `Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSec}${secure ? "; Secure" : ""}`;
+  }
+  function sessionUserId(req) {
+    const cached = req.mgSessionUserId;
+    if (cached !== void 0) return cached;
+    let userId = null;
+    const token = readSessionCookie(req);
+    if (token) {
+      const hash = hashSessionToken(token);
+      const rec = sessionStore.find((r) => r.hash === hash);
+      if (rec && rec.expires_at > Date.now()) {
+        userId = rec.user_id;
+        if (Date.now() - rec.last_seen > 60 * 6e4) {
+          rec.last_seen = Date.now();
+          rec.expires_at = Date.now() + SESSION_DAYS * 864e5;
+          saveSessions();
+        }
+      }
+    }
+    req.mgSessionUserId = userId;
+    return userId;
+  }
+  function startSession(req, res, userId) {
+    const old = readSessionCookie(req);
+    if (old) sessionStore = sessionStore.filter((r) => r.hash !== hashSessionToken(old));
+    const token = import_crypto.default.randomBytes(32).toString("base64url");
+    const now = Date.now();
+    sessionStore = sessionStore.filter((r) => r.expires_at > now);
+    sessionStore.push({
+      hash: hashSessionToken(token),
+      user_id: userId,
+      created_at: new Date(now).toISOString(),
+      expires_at: now + SESSION_DAYS * 864e5,
+      last_seen: now
+    });
+    saveSessions();
+    res.append("Set-Cookie", `${SESSION_COOKIE}=${token}; ${sessionCookieAttrs(req, SESSION_DAYS * 86400)}`);
+    req.mgSessionUserId = userId;
+  }
+  function endSession(req, res) {
+    const token = readSessionCookie(req);
+    if (token) {
+      sessionStore = sessionStore.filter((r) => r.hash !== hashSessionToken(token));
+      saveSessions();
+    }
+    res.append("Set-Cookie", `${SESSION_COOKIE}=; ${sessionCookieAttrs(req, 0)}`);
+    req.mgSessionUserId = null;
+  }
+  function endUserSessions(userId) {
+    const before = sessionStore.length;
+    sessionStore = sessionStore.filter((r) => r.user_id !== userId);
+    if (sessionStore.length !== before) saveSessions();
+  }
   let radioDbPath = "/var/lib/navidrome/navidrome.db";
   function broadcastJobEvent(jobId, event, payload) {
     const subs = jobLogSubscribers.get(jobId);
@@ -36574,52 +37735,6 @@ async function startServer() {
     status: "idle",
     logs: []
   };
-  const tmpReorgState = {
-    status: "idle",
-    logs: []
-  };
-  const seededJobs = [
-    {
-      job_id: "7a91c4e2-11a0-4a99-9c01-000000000001",
-      url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
-      title: "Analog Synth Mastering Session",
-      uploader: "Studio Sessions",
-      mode: "video",
-      engine: "YOUTUBE",
-      status: "done",
-      progress: 100,
-      file: import_path.default.join(YT_DIR, "Studio_Sessions", "2026", "Analog_Synth_Mastering_Session.mp4"),
-      thumbnail: DEFAULT_YT_THUMB,
-      output_dir: import_path.default.join(YT_DIR, "Studio_Sessions", "2026"),
-      log: [
-        "[mediagrabber] Engine \u2192 YOUTUBE",
-        "[yt-dlp] Extracting URL: https://www.youtube.com/watch?v=dQw4w9WgXcQ",
-        "[download] 100% of 42.8MiB in 00:04",
-        `FINAL_FILE: ${import_path.default.join(YT_DIR, "Studio_Sessions", "2026", "Analog_Synth_Mastering_Session.mp4")}`
-      ],
-      created_at: new Date(Date.now() - 36e5 * 5).toISOString()
-    },
-    {
-      job_id: "8b23d5f1-22b1-4b88-8d02-000000000002",
-      url: "https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC",
-      title: "Klangwerk \u2014 Beam Study",
-      uploader: "Klangwerk",
-      mode: "audio",
-      engine: "SPOTIFY",
-      status: "done",
-      progress: 100,
-      file: import_path.default.join(MUSIC_DIR, "Klangwerk", "Cobalt_Architecture", "01_Beam_Study.mp3"),
-      thumbnail: DEFAULT_MUSIC_THUMB,
-      output_dir: import_path.default.join(MUSIC_DIR, "Klangwerk", "Cobalt_Architecture"),
-      log: [
-        "[mediagrabber] Engine \u2192 SPOTIFY",
-        "[spotdl] Fetching track metadata: Klangwerk - Beam Study",
-        "[ffmpeg] Embedding ID3 tags & 320k MP3 encoding",
-        `FINAL_FILE: ${import_path.default.join(MUSIC_DIR, "Klangwerk", "Cobalt_Architecture", "01_Beam_Study.mp3")}`
-      ],
-      created_at: new Date(Date.now() - 36e5 * 3).toISOString()
-    }
-  ];
   function persistQueue() {
     try {
       const list = Array.from(queue.values()).sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()).slice(0, 200).map((j) => ({
@@ -36674,17 +37789,13 @@ async function startServer() {
       }
     }
   } else {
-    if (DEMO_SEED_ENABLED) {
-      for (const job of seededJobs) {
-        queue.set(job.job_id, job);
-      }
-    }
     persistQueue();
   }
-  function getActiveUser() {
-    if (!currentUserId) return null;
+  function getActiveUser(req) {
+    const userId = sessionUserId(req);
+    if (!userId) return null;
     const users = readJson(USERS_FILE, []);
-    return users.find((u) => u.id === currentUserId) || null;
+    return users.find((u) => u.id === userId) || null;
   }
   function sanitizeUser(u) {
     if (!u) return null;
@@ -36798,7 +37909,11 @@ async function startServer() {
       const settings = readJson(SETTINGS_FILE, {});
       const rateLimit = sanitizeRateLimitQuiet(settings.download_rate_limit);
       const ytTemplate = sanitizeNamingTemplateQuiet(settings.yt_naming_template, DEFAULT_YT_NAMING_TEMPLATE, true);
-      const musicTemplate = sanitizeNamingTemplateQuiet(settings.music_naming_template, DEFAULT_MUSIC_NAMING_TEMPLATE, true);
+      const musicTemplate = sanitizeNamingTemplateQuiet(
+        settings.music_naming_template === OLD_DEFAULT_MUSIC_NAMING_TEMPLATE ? "" : settings.music_naming_template,
+        DEFAULT_MUSIC_NAMING_TEMPLATE,
+        true
+      );
       const galleryTemplate = sanitizeNamingTemplateQuiet(settings.gallery_naming_template, DEFAULT_GALLERY_NAMING_TEMPLATE, false);
       const folderStructure = settings.folder_structure === "flat" ? "flat" : "default";
       const meta = await resolveRemoteMetadata(job.url, job.engine);
@@ -36811,9 +37926,18 @@ async function startServer() {
         notifyJobStatus(job);
         return;
       }
-      const ytDir = isSafeLibraryBasePath(settings.yt_base_path) || YT_DIR;
-      const musicDir = isSafeLibraryBasePath(settings.music_base_path) || MUSIC_DIR;
       const galleryDir = isSafeLibraryBasePath(settings.gallery_base_path) || GALLERY_DIR;
+      let destination;
+      try {
+        destination = resolveTagDestination(job.tag || defaultTagFor(job.mode, job.engine), job.drive, settings);
+      } catch (err) {
+        job.status = "failed";
+        appendJobLog(job, `[mediagrabber] ${err?.message || err}`);
+        notifyJobStatus(job);
+        return;
+      }
+      const ytDir = destination.dir;
+      const musicDir = destination.dir;
       const grabCmd = resolveGrabCommand();
       const ytdlpBin = resolveExecutable("yt-dlp");
       const spotdlBin = resolveExecutable("spotdl");
@@ -36839,6 +37963,8 @@ async function startServer() {
           GRAB_YT_DIR: ytDir,
           GRAB_MUSIC_DIR: musicDir,
           GRAB_GALLERY_DIR: galleryDir,
+          GRAB_TAG: destination.tag,
+          GRAB_LAYOUT: libraryTagLayout(destination.tag),
           GRAB_COOKIES_YOUTUBE: String(settings.cookies_youtube_path || ""),
           GRAB_COOKIES_GALLERY: String(settings.cookies_gallery_path || ""),
           GRAB_VIDEO_RES: String(settings.video_res || "1080"),
@@ -36860,11 +37986,11 @@ async function startServer() {
           ...settings.gallerydl_extra ? { GRAB_EXTRA_GALLERY: String(settings.gallerydl_extra) } : {}
         });
         const launchArgs = [...grabCmd.prefixArgs, job.url];
-        appendJobLog(job, `[mediagrabber] Launching ${grabCmd.scriptPath} (${job.mode}${rateLimit ? `, limit ${rateLimit}` : ""})`);
+        appendJobLog(job, `[mediagrabber] Launching ${grabCmd.scriptPath} (${destination.tag} on ${destination.drive}: ${destination.dir}, ${job.mode}${rateLimit ? `, limit ${rateLimit}` : ""})`);
         let lastProgress = 2;
         let detectedEngine = job.engine;
         let galleryDownloadStarted = false;
-        const exitCode = await runCommandStreaming(jobId, grabCmd.bin, launchArgs, env, (line) => {
+        let exitCode = await runCommandStreaming(jobId, grabCmd.bin, launchArgs, env, (line) => {
           if (line.includes("Engine \u2192 SPOTIFY")) {
             detectedEngine = "SPOTIFY";
             job.engine = "SPOTIFY";
@@ -36936,6 +38062,15 @@ async function startServer() {
             job.title = import_path.default.basename(job.file, import_path.default.extname(job.file));
           }
         }
+        const isUnderDir = (file, dir) => {
+          const rel = import_path.default.relative(import_path.default.resolve(dir), import_path.default.resolve(file));
+          return !!rel && !rel.startsWith("..") && !import_path.default.isAbsolute(rel);
+        };
+        if (job.file && [tempJobDir, SYSTEM_TMP_GRAB_DIR, TMP_DIR].some((d) => isUnderDir(job.file, d))) {
+          appendJobLog(job, `[mediagrabber] File was downloaded but not moved to your library; it is still in ${import_path.default.dirname(job.file)}`);
+          job.file = null;
+          if (exitCode === 0) exitCode = 1;
+        }
         const localThumb = scanForLocalThumbnail(job.file, tempJobDir);
         if (localThumb) {
           job.thumbnail = toClientThumbUrl(localThumb) || job.thumbnail;
@@ -37000,7 +38135,7 @@ async function startServer() {
       }
       const directTool = job.engine === "SPOTIFY" ? spotdlBin : job.engine === "GALLERY" ? gallerydlBin || ytdlpBin : ytdlpBin;
       if (directTool) {
-        const targetRoot = resolveJobBaseDir(job.engine, settings);
+        const targetRoot = job.engine === "GALLERY" ? resolveJobBaseDir(job.engine, settings) : destination.dir;
         const safeUploader = sanitizeSegment(meta.uploader, "Unknown");
         const year = String((/* @__PURE__ */ new Date()).getFullYear());
         const outDir = folderStructure === "flat" ? targetRoot : import_path.default.join(targetRoot, safeUploader, year);
@@ -37014,8 +38149,9 @@ async function startServer() {
           if (rateLimit) {
             args.push("--limit-rate", rateLimit);
           }
+          args.push("--sleep-requests", "1");
           if (job.options?.playlist_mode === "playlist") {
-            args.push("--yes-playlist");
+            args.push("--yes-playlist", "--sleep-interval", "5", "--max-sleep-interval", "15");
           } else {
             args.push("--no-playlist");
           }
@@ -37040,7 +38176,7 @@ async function startServer() {
           const directOutBase = hasSubdirs ? targetRoot : outDir;
           args.push("-o", import_path.default.join(directOutBase, ytRel), job.url);
         } else if (toolName.includes("spotdl")) {
-          args.push(job.url, "--output", import_path.default.join(targetRoot, musicTemplate));
+          args.push(job.url, "--output", import_path.default.join(targetRoot, musicTemplate.replace(/\{ext\}/g, "{output-ext}")));
         } else {
           args.push("-D", outDir, "--filename", galleryTemplate);
           if (rateLimit) args.push("--limit-rate", rateLimit);
@@ -37200,8 +38336,8 @@ async function startServer() {
   setInterval(() => {
     runStaleJobCleanup();
   }, 6e4);
-  app.get("/api/me", (_req, res) => {
-    const user = getActiveUser();
+  app.get("/api/me", (req, res) => {
+    const user = getActiveUser(req);
     if (!user) return res.status(401).json({ error: "Not signed in" });
     res.json(sanitizeUser(user));
   });
@@ -37222,17 +38358,17 @@ async function startServer() {
         });
       }
     }
-    currentUserId = user.id;
+    startSession(req, res, user.id);
     res.json({ success: true, user: sanitizeUser(user) });
   });
-  app.post("/api/auth/logout", (_req, res) => {
-    currentUserId = null;
+  app.post("/api/auth/logout", (req, res) => {
+    endSession(req, res);
     res.json({ success: true });
   });
   app.post("/api/me/update", upload.single("avatar"), (req, res) => {
-    if (!currentUserId) return res.status(401).json({ error: "Not signed in" });
+    if (!sessionUserId(req)) return res.status(401).json({ error: "Not signed in" });
     const users = readJson(USERS_FILE, []);
-    const idx = users.findIndex((u) => u.id === currentUserId);
+    const idx = users.findIndex((u) => u.id === sessionUserId(req));
     if (idx === -1) return res.status(404).json({ error: "User not found" });
     const { display_name, email, theme, new_password } = req.body || {};
     if (typeof display_name === "string" && display_name.trim()) users[idx].display_name = display_name.trim();
@@ -37261,11 +38397,11 @@ async function startServer() {
     res.sendFile(full);
   });
   app.post("/api/theme", (req, res) => {
-    if (!currentUserId) {
+    if (!sessionUserId(req)) {
       return res.status(401).json({ error: "Not signed in" });
     }
     const users = readJson(USERS_FILE, []);
-    const idx = users.findIndex((u) => u.id === currentUserId);
+    const idx = users.findIndex((u) => u.id === sessionUserId(req));
     if (idx !== -1) {
       users[idx].theme_colors = req.body?.colors ?? null;
       if (req.body?.theme === "light" || req.body?.theme === "dark") {
@@ -37275,9 +38411,9 @@ async function startServer() {
     }
     res.json({ success: true });
   });
-  app.post("/api/me/2fa/setup", (_req, res) => {
+  app.post("/api/me/2fa/setup", (req, res) => {
     const users = readJson(USERS_FILE, []);
-    const idx = users.findIndex((u) => u.id === currentUserId);
+    const idx = users.findIndex((u) => u.id === sessionUserId(req));
     if (idx === -1) return res.status(404).json({ error: "User not found" });
     const secret = import_crypto.default.randomBytes(10).toString("hex").toUpperCase();
     users[idx].totp_secret = secret;
@@ -37291,16 +38427,16 @@ async function startServer() {
       return res.status(400).json({ error: "Enter any 6-digit verification code from your authenticator." });
     }
     const users = readJson(USERS_FILE, []);
-    const idx = users.findIndex((u) => u.id === currentUserId);
+    const idx = users.findIndex((u) => u.id === sessionUserId(req));
     if (idx !== -1) {
       users[idx].totp_enabled = true;
       writeJson(USERS_FILE, users);
     }
     res.json({ success: true });
   });
-  app.post("/api/me/2fa/disable", (_req, res) => {
+  app.post("/api/me/2fa/disable", (req, res) => {
     const users = readJson(USERS_FILE, []);
-    const idx = users.findIndex((u) => u.id === currentUserId);
+    const idx = users.findIndex((u) => u.id === sessionUserId(req));
     if (idx !== -1) {
       users[idx].totp_enabled = false;
       users[idx].totp_secret = "";
@@ -37308,14 +38444,14 @@ async function startServer() {
     }
     res.json({ success: true });
   });
-  app.get("/api/users", (_req, res) => {
-    const active = getActiveUser();
+  app.get("/api/users", (req, res) => {
+    const active = getActiveUser(req);
     if (!active) return res.status(401).json({ error: "Sign in required." });
     const users = readJson(USERS_FILE, []);
     res.json(users.map(sanitizeUser));
   });
   app.post("/api/users/add", (req, res) => {
-    const active = getActiveUser();
+    const active = getActiveUser(req);
     if (!active || active.role !== "admin") {
       return res.status(403).json({ error: "Administrator privileges required." });
     }
@@ -37347,17 +38483,18 @@ async function startServer() {
     res.json({ success: true, user: sanitizeUser(newUser) });
   });
   app.post("/api/users/remove", (req, res) => {
-    const active = getActiveUser();
+    const active = getActiveUser(req);
     if (!active || active.role !== "admin") {
       return res.status(403).json({ error: "Administrator privileges required." });
     }
     const { id } = req.body || {};
-    if (id === currentUserId) {
+    if (id === sessionUserId(req)) {
       return res.status(400).json({ error: "Cannot remove the currently active user." });
     }
     const users = readJson(USERS_FILE, []);
     const filtered = users.filter((u) => u.id !== id);
     writeJson(USERS_FILE, filtered);
+    endUserSessions(id);
     res.json({ success: true });
   });
   app.post("/api/users/switch", (req, res) => {
@@ -37365,7 +38502,7 @@ async function startServer() {
     const users = readJson(USERS_FILE, []);
     const found = users.find((u) => u.id === id);
     if (!found) return res.status(404).json({ error: "User not found" });
-    currentUserId = found.id;
+    startSession(req, res, found.id);
     res.json({ success: true, user: sanitizeUser(found) });
   });
   app.get("/api/queue", (_req, res) => {
@@ -37384,7 +38521,9 @@ async function startServer() {
     return Object.keys(opts).length > 0 ? opts : void 0;
   }
   function handleGrabRequest(req, res) {
-    const mode = req.body?.mode === "audio" ? "audio" : "video";
+    const reqTag = isLibraryTag(req.body?.tag) ? req.body.tag : void 0;
+    const reqDrive = typeof req.body?.drive === "string" && req.body.drive.trim() ? String(req.body.drive).trim() : void 0;
+    const reqMode = reqTag ? libraryTagMode(reqTag) : req.body?.mode === "audio" ? "audio" : "video";
     const options = sanitizeGrabOptions(req.body?.options);
     let urlList = [];
     if (Array.isArray(req.body?.urls)) {
@@ -37401,14 +38540,29 @@ async function startServer() {
       options?.playlist_mode === "playlist" ? "playlist" : ""
     ].filter(Boolean);
     const optSuffix = optTags.length > 0 ? ` [${optTags.join(", ")}]` : "";
-    const jobIds = [];
-    for (const rawUrl of urlList) {
-      const jobId = import_crypto.default.randomUUID();
+    const planned = urlList.map((rawUrl) => {
       const engine = detectEngine(rawUrl);
+      let tag = reqTag || defaultTagFor(reqMode, engine);
+      if (engine === "SPOTIFY" && libraryTagMode(tag) === "video") tag = "music";
+      const mode = engine === "SPOTIFY" ? "audio" : libraryTagMode(tag);
+      return { rawUrl, engine, tag, mode };
+    });
+    try {
+      for (const p of planned) {
+        if (p.engine !== "GALLERY") resolveTagDestination(p.tag, reqDrive);
+      }
+    } catch (err) {
+      return res.status(400).json({ error: err?.message || "No folder for that tag." });
+    }
+    const jobIds = [];
+    for (const { rawUrl, engine, tag, mode } of planned) {
+      const jobId = import_crypto.default.randomUUID();
       const job = {
         job_id: jobId,
         url: rawUrl,
         mode,
+        tag,
+        drive: reqDrive,
         options,
         engine,
         status: "queued",
@@ -37416,7 +38570,7 @@ async function startServer() {
         file: null,
         thumbnail: engine === "SPOTIFY" || engine === "YT MUSIC" ? DEFAULT_MUSIC_THUMB : engine === "GALLERY" ? DEFAULT_GALLERY_THUMB : DEFAULT_YT_THUMB,
         output_dir: null,
-        log: [`[mediagrabber] Queued ${rawUrl} (${mode}${optSuffix})`],
+        log: [`[mediagrabber] Queued ${rawUrl} (${tag}${reqDrive ? ` on ${reqDrive}` : ""}${optSuffix})`],
         created_at: (/* @__PURE__ */ new Date()).toISOString()
       };
       queue.set(jobId, job);
@@ -37481,14 +38635,14 @@ async function startServer() {
     res.json({ ok: true });
   });
   app.get("/api/log/:jobId", (req, res) => {
-    const active = getActiveUser();
+    const active = getActiveUser(req);
     if (!active) return res.status(401).json({ error: "Sign in required." });
     const job = queue.get(req.params.jobId);
     if (!job) return res.status(404).json({ error: "Job not found" });
     res.json({ job_id: job.job_id, url: job.url, status: job.status, log: job.log });
   });
   app.get("/api/log/:jobId/stream", (req, res) => {
-    const active = getActiveUser();
+    const active = getActiveUser(req);
     if (!active) return res.status(401).json({ error: "Sign in required." });
     const job = queue.get(req.params.jobId);
     if (!job) return res.status(404).json({ error: "Job not found" });
@@ -37673,16 +38827,21 @@ data: ${JSON.stringify(data)}
       yt_naming_template: DEFAULT_YT_NAMING_TEMPLATE,
       music_naming_template: DEFAULT_MUSIC_NAMING_TEMPLATE,
       gallery_naming_template: DEFAULT_GALLERY_NAMING_TEMPLATE,
-      ...s
+      ...s,
+      // Never send the Spotify secret to the browser.
+      spotify_client_secret: s.spotify_client_secret ? "********" : ""
     });
   });
   app.post("/api/settings", (req, res) => {
-    const active = getActiveUser();
+    const active = getActiveUser(req);
     if (!active || active.role !== "admin") {
       return res.status(403).json({ error: "Administrator privileges required." });
     }
     const current = readJson(SETTINGS_FILE, {});
     const incoming = { ...req.body || {} };
+    if (incoming.spotify_client_secret === "********" || incoming.spotify_client_secret === "") {
+      delete incoming.spotify_client_secret;
+    }
     const pathFields = [
       ["yt_base_path", "YouTube Base Path"],
       ["music_base_path", "Music Base Path"],
@@ -37800,8 +38959,8 @@ data: ${JSON.stringify(data)}
       updated_at: null
     };
   }
-  app.get("/api/settings/cookies/status", (_req, res) => {
-    const active = getActiveUser();
+  app.get("/api/settings/cookies/status", (req, res) => {
+    const active = getActiveUser(req);
     if (!active || active.role !== "admin") {
       return res.status(403).json({ error: "Administrator privileges required." });
     }
@@ -37812,7 +38971,7 @@ data: ${JSON.stringify(data)}
     });
   });
   app.post("/api/settings/cookies", upload.single("file"), (req, res) => {
-    const active = getActiveUser();
+    const active = getActiveUser(req);
     if (!active || active.role !== "admin") {
       return res.status(403).json({ error: "Administrator privileges required." });
     }
@@ -37870,7 +39029,7 @@ data: ${JSON.stringify(data)}
     });
   });
   app.delete("/api/settings/cookies/:kind", (req, res) => {
-    const active = getActiveUser();
+    const active = getActiveUser(req);
     if (!active || active.role !== "admin") {
       return res.status(403).json({ error: "Administrator privileges required." });
     }
@@ -37900,7 +39059,7 @@ data: ${JSON.stringify(data)}
     });
   });
   app.post("/api/webhook/test", async (req, res) => {
-    const active = getActiveUser();
+    const active = getActiveUser(req);
     if (!active) {
       return res.status(401).json({ error: "Sign in required." });
     }
@@ -37931,7 +39090,7 @@ data: ${JSON.stringify(data)}
   app.post("/api/quickstart/admin", (req, res) => {
     const users = readJson(USERS_FILE, []);
     const hasAdmin = users.some((u) => u.role === "admin");
-    const active = getActiveUser();
+    const active = getActiveUser(req);
     if (hasAdmin && (!active || active.role !== "admin")) {
       return res.status(403).json({
         error: "Sign in as an existing administrator before creating another admin account."
@@ -37975,8 +39134,8 @@ data: ${JSON.stringify(data)}
     };
     const nextUsers = [...users, newAdmin];
     writeJson(USERS_FILE, nextUsers);
-    if (switchSession || !currentUserId) {
-      currentUserId = newAdmin.id;
+    if (switchSession || !sessionUserId(req)) {
+      startSession(req, res, newAdmin.id);
     }
     res.status(201).json({
       ok: true,
@@ -37985,8 +39144,8 @@ data: ${JSON.stringify(data)}
       users: nextUsers.map(sanitizeUser)
     });
   });
-  app.post("/api/quickstart/complete", (_req, res) => {
-    const active = getActiveUser();
+  app.post("/api/quickstart/complete", (req, res) => {
+    const active = getActiveUser(req);
     if (!active) {
       return res.status(401).json({ error: "Sign in required." });
     }
@@ -37994,16 +39153,16 @@ data: ${JSON.stringify(data)}
     writeJson(SETTINGS_FILE, { ...current, quick_start_completed: true });
     res.json({ ok: true });
   });
-  app.post("/api/queue/cleanup-stale", (_req, res) => {
-    const active = getActiveUser();
+  app.post("/api/queue/cleanup-stale", (req, res) => {
+    const active = getActiveUser(req);
     if (!active || active.role !== "admin") {
       return res.status(403).json({ error: "Administrator privileges required." });
     }
     const cleaned = runStaleJobCleanup();
     res.json({ ok: true, cleaned });
   });
-  app.get("/api/stats", (_req, res) => {
-    const active = getActiveUser();
+  app.get("/api/stats", (req, res) => {
+    const active = getActiveUser(req);
     if (!active) {
       return res.status(401).json({ error: "Sign in required." });
     }
@@ -38035,20 +39194,28 @@ data: ${JSON.stringify(data)}
     const totalCompleted = Math.max(history.length, qDone);
     const totalAttempts = totalCompleted + qFailed;
     const successRate = totalAttempts > 0 ? Math.round(totalCompleted / totalAttempts * 100) : 100;
-    const libDefs = [
-      { name: "YouTube", dir: isSafeLibraryBasePath(settings?.yt_base_path) || YT_DIR },
-      { name: "Music", dir: isSafeLibraryBasePath(settings?.music_base_path) || MUSIC_DIR },
-      { name: "Gallery", dir: isSafeLibraryBasePath(settings?.gallery_base_path) || GALLERY_DIR }
-    ];
+    const folderNames = /* @__PURE__ */ new Map();
+    for (const t of getLibraryTags(settings)) {
+      try {
+        const dest = resolveTagDestination(t.id, void 0, settings);
+        folderNames.set(dest.dir, [...folderNames.get(dest.dir) || [], `${t.label} (${dest.drive})`]);
+      } catch {
+      }
+    }
+    const libDefs = [...folderNames.entries()].map(([dir, names]) => ({ name: names.join(", "), dir, onlyMine: true }));
+    libDefs.push({ name: "Gallery", dir: isSafeLibraryBasePath(settings?.gallery_base_path) || GALLERY_DIR, onlyMine: false });
+    const mineKeys = mediaGrabberFileKeys();
     let totalBytes = 0;
     let totalFiles = 0;
-    const libraries = libDefs.map(({ name, dir }) => {
+    const libraries = libDefs.map(({ name, dir, onlyMine }) => {
       let fileCount = 0;
       let bytes = 0;
       if (import_fs.default.existsSync(dir)) {
         for (const f of walkFiles(dir)) {
           const ext = import_path.default.extname(f).toLowerCase();
-          if (!MEDIA_EXTS.has(ext) && ![".jpg", ".jpeg", ".png", ".webp", ".gif"].includes(ext)) continue;
+          const isImage = [".jpg", ".jpeg", ".png", ".webp", ".gif"].includes(ext);
+          if (!MEDIA_EXTS.has(ext) && !(isImage && !onlyMine)) continue;
+          if (onlyMine && !isMediaGrabberFile(f, mineKeys)) continue;
           try {
             const st = import_fs.default.statSync(f);
             if (st.isFile()) {
@@ -38138,135 +39305,111 @@ data: ${JSON.stringify(data)}
     res.json(result);
   });
   app.post("/api/reorganize", (req, res) => {
+    const active = getActiveUser(req);
+    if (!active || active.role !== "admin") {
+      return res.status(403).json({ error: "Administrator privileges required." });
+    }
+    if (!IS_WINDOWS) {
+      return res.status(400).json({ error: "Organizing uses a PowerShell script and is available on Windows only." });
+    }
     if (reorgState.status === "running") {
       return res.json({ status: "already running" });
     }
-    reorgState.status = "running";
-    reorgState.logs = [`[${(/* @__PURE__ */ new Date()).toLocaleTimeString()}] Starting library organization pass...`];
     const settings = readJson(SETTINGS_FILE, {});
-    const ytTarget = isSafeLibraryBasePath(settings.yt_base_path) || YT_DIR;
-    const musicTarget = isSafeLibraryBasePath(settings.music_base_path) || MUSIC_DIR;
-    const galleryTarget = isSafeLibraryBasePath(settings.gallery_base_path) || GALLERY_DIR;
-    const scanCandidates = [
-      { label: "YouTube", scanRoot: ytTarget, destRoot: ytTarget },
-      { label: "Music", scanRoot: musicTarget, destRoot: musicTarget },
-      { label: "Gallery", scanRoot: galleryTarget, destRoot: galleryTarget },
-      { label: "YouTube (/var)", scanRoot: "/var/lib/mediagrabber/YouTube", destRoot: ytTarget },
-      { label: "Music (/var)", scanRoot: "/var/lib/mediagrabber/Music", destRoot: musicTarget },
-      { label: "Gallery (/var)", scanRoot: "/var/lib/mediagrabber/Gallery", destRoot: galleryTarget },
-      { label: "YouTube (workspace)", scanRoot: YT_DIR, destRoot: ytTarget },
-      { label: "Music (workspace)", scanRoot: MUSIC_DIR, destRoot: musicTarget },
-      { label: "Gallery (workspace)", scanRoot: GALLERY_DIR, destRoot: galleryTarget }
+    const tag = req.body?.tag;
+    const info = findLibraryTag(tag, settings);
+    if (!info) return res.status(400).json({ error: "Pick a tag to organize." });
+    if (info.layout !== "episode" && info.layout !== "album") {
+      return res.status(400).json({
+        error: `${info.label} downloads are already saved in their layout; organizing is for show-style tags (YouTube, TV) and Music.`
+      });
+    }
+    let dest;
+    try {
+      dest = resolveTagDestination(info.id, typeof req.body?.drive === "string" && req.body.drive ? req.body.drive : void 0, settings);
+    } catch (err) {
+      return res.status(400).json({ error: err?.message || String(err) });
+    }
+    const script = import_path.default.join(APP_ROOT, "deploy", "jellyfin-backfill.ps1");
+    if (!import_fs.default.existsSync(script)) {
+      return res.status(500).json({ error: `Missing ${script}.` });
+    }
+    const apply = req.body?.apply === true;
+    const psBin = resolveExecutable("pwsh") || resolveExecutable("powershell") || "powershell.exe";
+    const args = [
+      "-NoProfile",
+      "-ExecutionPolicy",
+      "Bypass",
+      "-File",
+      script,
+      ...info.layout === "episode" ? ["-YouTubeDir", dest.dir, "-SkipMusic"] : ["-MusicDir", dest.dir, "-SkipVideos"],
+      ...apply ? ["-Apply"] : []
     ];
-    const extraDir = isSafeLibraryBasePath(req.body?.path);
-    if (extraDir) {
-      scanCandidates.push({ label: "Custom (/var/lib)", scanRoot: extraDir, destRoot: ytTarget });
-    }
-    const seenRoots = /* @__PURE__ */ new Set();
-    let movedCount = 0;
-    for (const d of scanCandidates) {
-      const resolvedScan = import_path.default.resolve(d.scanRoot);
-      if (seenRoots.has(resolvedScan) || !import_fs.default.existsSync(resolvedScan)) continue;
-      seenRoots.add(resolvedScan);
-      const files = walkFiles(resolvedScan).filter((f) => MEDIA_EXTS.has(import_path.default.extname(f).toLowerCase()));
-      reorgState.logs.push(`[${d.label}] Checked ${files.length} media file(s) in ${resolvedScan}`);
-      for (const f of files) {
-        const infoPath = f.replace(/\.[^.]+$/, ".info.json");
-        const info = import_fs.default.existsSync(infoPath) ? readJson(infoPath, {}) : {};
-        const uploader = sanitizeSegment(info.uploader || "Unsorted", "Unsorted");
-        const isMusic = d.label.startsWith("Music") || info.engine === "SPOTIFY" || [".mp3", ".flac", ".m4a", ".opus"].includes(import_path.default.extname(f).toLowerCase());
-        const subFolder = isMusic ? sanitizeSegment(info.album || "Singles", "Singles") : String(info.upload_date || (/* @__PURE__ */ new Date()).getFullYear()).slice(0, 4);
-        const targetBase = isMusic && d.label.startsWith("Custom") ? musicTarget : d.destRoot;
-        const expectedDir = settings.folder_structure === "flat" ? targetBase : import_path.default.join(targetBase, uploader, subFolder);
-        if (import_path.default.dirname(f) !== expectedDir) {
-          const dest = import_path.default.join(expectedDir, import_path.default.basename(f));
-          moveFileSafe(f, dest);
-          if (import_fs.default.existsSync(infoPath)) {
-            moveFileSafe(infoPath, dest.replace(/\.[^.]+$/, ".info.json"));
-          }
-          movedCount++;
-          reorgState.logs.push(`  \u21B3 Moved ${import_path.default.basename(f)} \u2192 ${dest}`);
-        }
+    reorgState.status = "running";
+    reorgState.logs = [
+      `[${(/* @__PURE__ */ new Date()).toLocaleTimeString()}] ${apply ? "Organizing" : "Preview of"} ${info.label} on ${dest.drive}: ${dest.dir}`
+    ];
+    const child = (0, import_child_process.spawn)(psBin, args, { cwd: APP_ROOT, windowsHide: true, env: buildToolEnv() });
+    const onData = (chunk) => {
+      for (const line of chunk.toString().split(/\r?\n/)) {
+        const clean = line.replace(/\x1b\[[0-9;]*m/g, "").trimEnd();
+        if (clean) reorgState.logs.push(clean);
       }
-    }
-    reorgState.logs.push(`\u2705 Organization complete. ${movedCount} file(s) relocated.`);
-    reorgState.status = "done";
+      if (reorgState.logs.length > 2e3) reorgState.logs.splice(1, reorgState.logs.length - 2e3);
+    };
+    child.stdout?.on("data", onData);
+    child.stderr?.on("data", onData);
+    child.on("close", (code) => {
+      reorgState.logs.push(
+        code === 0 ? apply ? "\u2705 Done." : "\u2705 Preview done. Nothing was moved; press Apply to make these changes." : `Stopped with exit code ${code}.`
+      );
+      reorgState.status = "done";
+    });
+    child.on("error", (err) => {
+      reorgState.logs.push(`Could not start PowerShell: ${err.message}`);
+      reorgState.status = "done";
+    });
     res.json({ status: "started" });
   });
   app.get("/api/reorganize-logs", (_req, res) => {
     res.json(reorgState);
   });
-  app.post("/api/tmp-reorder", (req, res) => {
-    if (tmpReorgState.status === "running") {
-      return res.json({ status: "already running" });
-    }
-    tmpReorgState.status = "running";
-    const settings = readJson(SETTINGS_FILE, {});
-    const ytTarget = isSafeLibraryBasePath(settings.yt_base_path) || YT_DIR;
-    const musicTarget = isSafeLibraryBasePath(settings.music_base_path) || MUSIC_DIR;
-    const galleryTarget = isSafeLibraryBasePath(settings.gallery_base_path) || GALLERY_DIR;
-    const requestedTmp = isSafeLibraryBasePath(req.body?.path);
-    const tmpCandidates = [
-      ...requestedTmp ? [requestedTmp] : [],
-      TMP_DIR,
-      "/var/lib/mediagrabber/tmp",
-      "/var/tmp/mediagrabber",
-      "/tmp/mediagrabber-workspace/tmp",
-      import_path.default.join(ytTarget, "tmp"),
-      import_path.default.join(musicTarget, "tmp"),
-      import_path.default.join(galleryTarget, "tmp")
-    ];
-    const tmpDirs = Array.from(new Set(tmpCandidates.map((p) => import_path.default.resolve(p)))).filter(
-      (p) => import_fs.default.existsSync(p)
+  function mediaGrabberFileKeys() {
+    const keys = /* @__PURE__ */ new Set();
+    const add = (file) => {
+      if (typeof file === "string" && file.trim()) keys.add(import_path.default.resolve(file).toLowerCase());
+    };
+    for (const h of readJson(HISTORY_FILE, [])) add(h?.file);
+    for (const j of queue.values()) add(j.file);
+    return keys;
+  }
+  function isMediaGrabberFile(file, keys) {
+    if (keys.has(import_path.default.resolve(file).toLowerCase())) return true;
+    return import_fs.default.existsSync(file.replace(/\.[^.]+$/, ".info.json"));
+  }
+  function dedupTargets(settings) {
+    return Array.from(
+      new Set(
+        [...allLibraryFolders(settings), isSafeLibraryBasePath(settings.gallery_base_path) || GALLERY_DIR].map((d) => import_path.default.resolve(d)).filter((d) => import_fs.default.existsSync(d))
+      )
     );
-    tmpReorgState.logs = [
-      `[${(/* @__PURE__ */ new Date()).toLocaleTimeString()}] Scanning ${tmpDirs.length} temp/var folder(s) for orphaned media...`,
-      ...tmpDirs.map((d) => `  \u2022 ${d}`)
-    ];
-    let moved = 0;
-    for (const dir of tmpDirs) {
-      const files = walkFiles(dir).filter((f) => MEDIA_EXTS.has(import_path.default.extname(f).toLowerCase()));
-      for (const f of files) {
-        const infoPath = f.replace(/\.[^.]+$/, ".info.json");
-        const info = import_fs.default.existsSync(infoPath) ? readJson(infoPath, {}) : {};
-        const ext = import_path.default.extname(f).toLowerCase();
-        const isMusic = info.engine === "SPOTIFY" || info.engine === "YT MUSIC" || ext === ".mp3" || ext === ".flac" || ext === ".m4a" || ext === ".opus";
-        const isGallery = info.engine === "GALLERY";
-        const baseDest = isGallery ? galleryTarget : isMusic ? musicTarget : ytTarget;
-        const folder1 = sanitizeSegment(info.uploader || "Recovered", "Recovered");
-        const folder2 = sanitizeSegment(
-          isMusic ? info.album || "Singles" : String(info.upload_date || (/* @__PURE__ */ new Date()).getFullYear()).slice(0, 4)
-        );
-        const destDir = settings.folder_structure === "flat" ? baseDest : import_path.default.join(baseDest, folder1, folder2);
-        const destFile = import_path.default.join(destDir, import_path.default.basename(f));
-        moveFileSafe(f, destFile);
-        if (import_fs.default.existsSync(infoPath)) {
-          moveFileSafe(infoPath, destFile.replace(/\.[^.]+$/, ".info.json"));
-        }
-        moved++;
-        tmpReorgState.logs.push(`  \u21B3 Recovered ${import_path.default.basename(f)} \u2192 ${destDir}`);
-      }
-    }
-    if (moved === 0) {
-      tmpReorgState.logs.push("No orphaned media files found in workspace or /var temp directories.");
-    } else {
-      tmpReorgState.logs.push(`\u2705 Moved ${moved} orphaned file(s) into final library folders.`);
-    }
-    tmpReorgState.status = "done";
-    res.json({ status: "started" });
-  });
-  app.get("/api/tmp-reorder-logs", (_req, res) => {
-    res.json(tmpReorgState);
-  });
+  }
   function deduplicateDirectory(targetDir, action) {
     const trashRoot = import_path.default.resolve(TRASH_DIR);
     const tmpRoot = import_path.default.resolve(TMP_DIR);
+    const keys = mediaGrabberFileKeys();
+    let otherFiles = 0;
     const files = walkFiles(targetDir).filter((f) => {
       const resolved = import_path.default.resolve(f);
       if (resolved.startsWith(trashRoot + import_path.default.sep) || resolved.startsWith(tmpRoot + import_path.default.sep)) {
         return false;
       }
-      return MEDIA_EXTS.has(import_path.default.extname(f).toLowerCase());
+      if (!MEDIA_EXTS.has(import_path.default.extname(f).toLowerCase())) return false;
+      if (!isMediaGrabberFile(f, keys)) {
+        otherFiles++;
+        return false;
+      }
+      return true;
     });
     const byHash = /* @__PURE__ */ new Map();
     for (const file of files) {
@@ -38278,7 +39421,9 @@ data: ${JSON.stringify(data)}
       } catch {
       }
     }
-    const logs = [`Scanned ${files.length} file(s) in ${targetDir}`];
+    const logs = [
+      `Scanned ${files.length} MediaGrabber download(s) in ${targetDir}` + (otherFiles ? ` (${otherFiles} other media file(s) left alone)` : "")
+    ];
     let duplicateCount = 0;
     let trashedCount = 0;
     for (const [hash, group] of byHash.entries()) {
@@ -38297,6 +39442,16 @@ data: ${JSON.stringify(data)}
             try {
               import_fs.default.unlinkSync(dupInfo);
             } catch {
+            }
+          }
+          const dupBase = dup.replace(/\.[^.]+$/, "");
+          for (const side of [".nfo", "-thumb.jpg", "-thumb.webp", "-thumb.png"]) {
+            const sidecar = dupBase + side;
+            if (import_fs.default.existsSync(sidecar)) {
+              try {
+                moveFileSafe(sidecar, `${trashDest.replace(/\.[^.]+$/, "")}${side}`);
+              } catch {
+              }
             }
           }
           trashedCount++;
@@ -38330,15 +39485,7 @@ data: ${JSON.stringify(data)}
     }
     scheduledDedupRunning = true;
     try {
-      const dirs = Array.from(
-        new Set(
-          [
-            isSafeLibraryBasePath(settings.yt_base_path) || YT_DIR,
-            isSafeLibraryBasePath(settings.music_base_path) || MUSIC_DIR,
-            isSafeLibraryBasePath(settings.gallery_base_path) || GALLERY_DIR
-          ].map((d) => import_path.default.resolve(d)).filter((d) => import_fs.default.existsSync(d))
-        )
-      );
+      const dirs = dedupTargets(settings);
       let totalScanned = 0;
       let duplicateCount = 0;
       let trashedCount = 0;
@@ -38378,23 +39525,29 @@ data: ${JSON.stringify(data)}
     void runScheduledDeduplication(false);
   }, 30 * 6e4);
   app.post("/api/deduplicate", (req, res) => {
-    const active = getActiveUser();
+    const active = getActiveUser(req);
     if (!active || active.role !== "admin") {
       return res.status(403).json({ error: "Administrator privileges required." });
     }
     const settings = readJson(SETTINGS_FILE, {});
     const action = req.body?.action === "delete" ? "delete" : "scan";
-    const defaultYt = isSafeLibraryBasePath(settings.yt_base_path) || YT_DIR;
-    const requestedPath = String(req.body?.path || defaultYt);
-    const targetDir = safePathWithinLibraries(requestedPath, settings) || defaultYt;
-    if (!import_fs.default.existsSync(targetDir)) {
-      return res.status(400).json({ error: `Folder not found in configured libraries: ${requestedPath}` });
+    const requestedPath = String(req.body?.path || "").trim();
+    const dirs = requestedPath ? [safePathWithinLibraries(requestedPath, settings)] : dedupTargets(settings);
+    if (dirs.some((d) => !d || !import_fs.default.existsSync(d))) {
+      return res.status(400).json({ error: `Folder not found in your library folders: ${requestedPath}` });
     }
-    const result = deduplicateDirectory(targetDir, action);
+    const result = { scannedFiles: 0, duplicateCount: 0, trashedCount: 0, logs: [] };
+    for (const dir of dirs) {
+      const r = deduplicateDirectory(dir, action);
+      result.scannedFiles += r.scannedFiles;
+      result.duplicateCount += r.duplicateCount;
+      result.trashedCount += r.trashedCount;
+      result.logs.push(...r.logs);
+    }
     res.json({ status: "done", ...result });
   });
-  app.post("/api/deduplicate/run-scheduled", async (_req, res) => {
-    const active = getActiveUser();
+  app.post("/api/deduplicate/run-scheduled", async (req, res) => {
+    const active = getActiveUser(req);
     if (!active || active.role !== "admin") {
       return res.status(403).json({ error: "Administrator privileges required." });
     }
@@ -38726,7 +39879,7 @@ Workspace: ${WORKSPACE_ROOT}`,
     };
     users.push(newUser);
     writeJson(USERS_FILE, users);
-    currentUserId = newUser.id;
+    startSession(req, res, newUser.id);
     res.status(201).json({ success: true, user: sanitizeUser(newUser) });
   });
   if (!import_fs.default.existsSync(SCHEDULE_FILE)) {
@@ -38826,8 +39979,8 @@ Workspace: ${WORKSPACE_ROOT}`,
     const raw = readJson(TOKENS_FILE, []);
     return Array.isArray(raw) ? raw : [];
   }
-  app.get("/api/tokens", (_req, res) => {
-    const activeUser = getActiveUser();
+  app.get("/api/tokens", (req, res) => {
+    const activeUser = getActiveUser(req);
     if (!activeUser || activeUser.role !== "admin") {
       return res.status(403).json({ error: "Administrator privileges required." });
     }
@@ -38839,7 +39992,7 @@ Workspace: ${WORKSPACE_ROOT}`,
   });
   app.post("/api/tokens", (req, res) => {
     try {
-      const activeUser = getActiveUser();
+      const activeUser = getActiveUser(req);
       if (!activeUser || activeUser.role !== "admin") {
         return res.status(403).json({ error: "Administrator privileges required to create API tokens." });
       }
@@ -38877,7 +40030,7 @@ Workspace: ${WORKSPACE_ROOT}`,
     }
   });
   app.post("/api/tokens/:id/revoke", (req, res) => {
-    const activeUser = getActiveUser();
+    const activeUser = getActiveUser(req);
     if (!activeUser || activeUser.role !== "admin") {
       return res.status(403).json({ error: "Administrator privileges required." });
     }
@@ -38890,7 +40043,7 @@ Workspace: ${WORKSPACE_ROOT}`,
     res.json({ success: true });
   });
   app.delete("/api/tokens/:id", (req, res) => {
-    const activeUser = getActiveUser();
+    const activeUser = getActiveUser(req);
     if (!activeUser || activeUser.role !== "admin") {
       return res.status(403).json({ error: "Administrator privileges required." });
     }
@@ -39048,55 +40201,6 @@ Workspace: ${WORKSPACE_ROOT}`,
     nightly: { data: null, ts: 0 },
     stable: { data: null, ts: 0 }
   };
-  const stripOsSuffix = (raw) => raw.trim().replace(/-(?:linux|windows11|windows10|windows|macos|darwin)$/i, "");
-  const parseVer = (raw) => {
-    const clean = stripOsSuffix(raw).replace(/^[vV]/, "");
-    const m = clean.match(/^(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:[-.]?(.*))?$/);
-    if (!m) return [0, 0, 0, 0, 0, 0];
-    const maj = parseInt(m[1] || "0", 10);
-    const min = parseInt(m[2] || "0", 10);
-    const pat = parseInt(m[3] || "0", 10);
-    const suffix = (m[4] || "").toLowerCase();
-    const fixNumMatch = suffix.match(/fix(\d*)/);
-    const fixRank = fixNumMatch ? fixNumMatch[1] ? parseInt(fixNumMatch[1], 10) : 1 : 0;
-    const baseSuffix = suffix.replace(/-?fix\d*/g, "");
-    if (!baseSuffix || baseSuffix === "final") return [maj, min, pat, 5, 0, fixRank];
-    if (baseSuffix.startsWith("rc")) {
-      const n2 = parseInt(baseSuffix.replace(/[^0-9]/g, "") || "0", 10);
-      return [maj, min, pat, 4, n2, fixRank];
-    }
-    if (baseSuffix.startsWith("pre") || baseSuffix.includes("nightly") || baseSuffix.startsWith("beta") || baseSuffix.startsWith("alpha") || baseSuffix.startsWith("dev")) {
-      const nums = baseSuffix.match(/\d+/g);
-      const n2 = nums ? parseInt(nums.join(""), 10) : 0;
-      return [maj, min, pat, 3, n2, fixRank];
-    }
-    if (baseSuffix.startsWith("v")) {
-      const n2 = parseInt(baseSuffix.replace(/[^0-9]/g, "") || "0", 10);
-      return [maj, min, pat, 1, n2, fixRank];
-    }
-    const n = parseInt(baseSuffix.replace(/[^0-9]/g, "") || "0", 10);
-    return [maj, min, pat, 2, n, fixRank];
-  };
-  const cmpVer = (a, b) => {
-    const pa = parseVer(a);
-    const pb = parseVer(b);
-    for (let i = 0; i < pa.length; i++) {
-      if (pa[i] !== pb[i]) return pa[i] - pb[i];
-    }
-    return 0;
-  };
-  const isNightlyReleaseTag = (tag, rel) => Boolean(rel?.prerelease || /pre|nightly|rc|alpha|beta|dev/i.test(stripOsSuffix(tag)));
-  function pickPlatformReleaseAssets(assets) {
-    const list = Array.isArray(assets) ? assets : [];
-    const byName = (pred) => list.find((a) => pred(String(a?.name || "").toLowerCase()) && a?.browser_download_url);
-    const binaryAsset = IS_WINDOWS ? byName((n) => n.endsWith(".exe") && (n.includes("win") || n.includes("mediagrabber"))) : byName((n) => n.includes("linux") && !n.endsWith(".zip") && !n.endsWith(".tar.gz"));
-    const osZipAsset = IS_WINDOWS ? byName((n) => n.endsWith(".zip") && n.includes("windows")) : byName((n) => n.endsWith(".zip") && n.includes("linux"));
-    const fallbackZipAsset = byName((n) => n.endsWith(".zip"));
-    return {
-      zipUrl: osZipAsset?.browser_download_url ? String(osZipAsset.browser_download_url) : fallbackZipAsset?.browser_download_url ? String(fallbackZipAsset.browser_download_url) : null,
-      binaryUrl: binaryAsset?.browser_download_url ? String(binaryAsset.browser_download_url) : null
-    };
-  }
   async function resolveVersionInfo(selectedChannel, force = false) {
     const now = Date.now();
     const cached = versionCacheByChannel[selectedChannel];
@@ -39104,116 +40208,82 @@ Workspace: ${WORKSPACE_ROOT}`,
       return cached.data;
     }
     const current = CURRENT_APP_VERSION;
-    let latest = selectedChannel === "stable" ? "" : current;
-    const candidateTags = [];
-    const allTags = [];
-    let releaseZipUrl = null;
-    let binaryAssetUrl = null;
-    let isPrerelease = isNightlyReleaseTag(current);
+    let localSha = "";
+    let remoteSha = "";
+    let remoteMessage = "";
+    let remoteDate = "";
     let error = null;
     try {
-      const ghRes = await fetch(
-        "https://api.github.com/repos/ai-mayhemyt/mediagrabber/releases?per_page=30",
-        {
-          headers: { Accept: "application/vnd.github+json", "User-Agent": "MediaGrabber" },
-          signal: AbortSignal.timeout(5e3)
-        }
-      );
-      if (ghRes.ok) {
-        const releases = await ghRes.json();
-        if (Array.isArray(releases)) {
-          const published = releases.filter((r) => !r?.draft && r?.tag_name);
-          for (const rel of published) {
-            const tag = String(rel.tag_name).trim();
-            if (tag && !allTags.some((x) => x.toLowerCase() === tag.toLowerCase())) {
-              allTags.push(tag);
-            }
-          }
-          const matching = published.filter(
-            (rel) => selectedChannel === "nightly" ? true : !isNightlyReleaseTag(String(rel.tag_name).trim(), rel)
-          );
-          const sortedRels = [...matching].sort((a, b) => {
-            const cmp = cmpVer(String(b?.tag_name || ""), String(a?.tag_name || ""));
-            if (cmp !== 0) return cmp;
-            return new Date(String(b?.published_at || 0)).getTime() - new Date(String(a?.published_at || 0)).getTime();
-          });
-          const top = sortedRels[0];
-          if (top?.tag_name) {
-            const topTag = String(top.tag_name).trim();
-            latest = topTag;
-            isPrerelease = isNightlyReleaseTag(topTag, top);
-            if (cmpVer(topTag, current) > 0) {
-              const picked = pickPlatformReleaseAssets(top.assets || []);
-              releaseZipUrl = picked.zipUrl;
-              binaryAssetUrl = picked.binaryUrl;
-            }
-          }
-        }
-      }
+      const { stdout } = await execFileAsync("git", ["rev-parse", "HEAD"], { cwd: APP_ROOT, timeout: 5e3 });
+      localSha = stdout.trim();
     } catch {
     }
     try {
-      const { stdout } = await execFileAsync(
-        "git",
-        ["ls-remote", "--tags", "--refs", "https://github.com/ai-mayhemyt/mediagrabber.git"],
-        { timeout: 6e3 }
+      const ghRes = await fetch(
+        `https://api.github.com/repos/${UPDATE_REPO}/commits/${encodeURIComponent(UPDATE_BRANCH)}`,
+        {
+          headers: { Accept: "application/vnd.github+json", "User-Agent": "MediaGrabber" },
+          signal: AbortSignal.timeout(6e3)
+        }
       );
-      const gitTags = stdout.split("\n").map((line) => line.split("refs/tags/")[1]?.trim()).filter(Boolean);
-      for (const t of gitTags) {
-        if (!allTags.some((x) => x.toLowerCase() === t.toLowerCase())) allTags.push(t);
-        const matches = selectedChannel === "nightly" ? true : !isNightlyReleaseTag(t);
-        if (matches && !candidateTags.some((x) => x.toLowerCase() === t.toLowerCase())) {
-          candidateTags.push(t);
-        }
+      if (ghRes.ok) {
+        const c = await ghRes.json();
+        remoteSha = String(c?.sha || "");
+        remoteMessage = String(c?.commit?.message || "").split(/\r?\n/)[0];
+        remoteDate = String(c?.commit?.committer?.date || c?.commit?.author?.date || "");
       }
-      if (candidateTags.length > 0) {
-        candidateTags.sort((a, b) => cmpVer(b, a));
-        const newestTag = candidateTags[0];
-        if (!latest || cmpVer(newestTag, latest) > 0) {
-          latest = newestTag;
-          isPrerelease = isNightlyReleaseTag(newestTag);
-        }
-      }
-    } catch (err) {
-      if (allTags.length === 0) {
-        error = err?.message || "Unable to reach GitHub tags";
+    } catch {
+    }
+    if (!remoteSha) {
+      try {
+        const { stdout } = await execFileAsync(
+          "git",
+          ["ls-remote", `https://github.com/${UPDATE_REPO}.git`, `refs/heads/${UPDATE_BRANCH}`],
+          { timeout: 8e3 }
+        );
+        remoteSha = stdout.split(/\s+/)[0] || "";
+      } catch (err) {
+        error = `Could not reach ${UPDATE_REPO}: ${err?.message || err}`;
       }
     }
-    allTags.sort((a, b) => cmpVer(b, a));
-    if (!latest) {
-      latest = selectedChannel === "stable" ? "None published" : current;
+    let updateAvailable = false;
+    if (localSha && remoteSha && localSha !== remoteSha) {
+      updateAvailable = true;
+      try {
+        await execFileAsync("git", ["merge-base", "--is-ancestor", remoteSha, "HEAD"], { cwd: APP_ROOT, timeout: 5e3 });
+        updateAvailable = false;
+      } catch {
+      }
     }
-    const updateAvailable = latest !== "None published" && cmpVer(latest, current) > 0;
-    const targetBranch = selectedChannel === "stable" ? "mediagrabber" : "mediagrabber-nightly";
-    const branchUrl = `https://github.com/ai-mayhemyt/mediagrabber/tree/${targetBranch}`;
+    const short = (sha) => sha ? sha.slice(0, 7) : "";
+    const latest = remoteSha ? `${UPDATE_BRANCH}@${short(remoteSha)}` : "Unknown";
     const data = {
-      current,
+      current: localSha ? `${current} (${short(localSha)})` : current,
       base_version: BASE_APP_VERSION,
+      edition: APP_EDITION,
+      update_repo: UPDATE_REPO,
+      upstream_repo: UPSTREAM_REPO,
       platform: PLATFORM_SUFFIX,
       os_release: import_os.default.release(),
       os_arch: import_os.default.arch(),
       is_binary: IS_PACKAGED_BINARY,
       latest,
-      channel: isNightlyReleaseTag(current) ? "nightly" : "stable",
+      latest_message: remoteMessage,
+      latest_date: remoteDate,
+      local_commit: localSha,
+      remote_commit: remoteSha,
+      channel: "stable",
       selected_channel: selectedChannel,
-      branch: targetBranch,
-      branch_url: branchUrl,
-      is_prerelease: isPrerelease,
+      branch: UPDATE_BRANCH,
+      branch_url: `https://github.com/${UPDATE_REPO}/commits/${UPDATE_BRANCH}`,
+      is_prerelease: false,
       update_available: updateAvailable,
-      release_zip_url: releaseZipUrl,
-      binary_asset_url: binaryAssetUrl,
+      release_zip_url: null,
+      binary_asset_url: null,
       checked_at: (/* @__PURE__ */ new Date()).toISOString(),
-      tags: (candidateTags.length > 0 ? candidateTags : allTags).slice(0, 8),
+      tags: [],
       error
     };
-    if (updateAvailable && cached.data?.latest !== latest) {
-      void sendPushNotification({
-        title: isPrerelease ? "MediaGrabber Nightly Update Available" : "MediaGrabber Update Available",
-        body: `Release ${latest} is available (currently on ${current}).`,
-        tag: `version-${latest}`,
-        url: "/"
-      });
-    }
     versionCacheByChannel[selectedChannel] = { data, ts: now };
     return data;
   }
@@ -39224,21 +40294,121 @@ Workspace: ${WORKSPACE_ROOT}`,
     const data = await resolveVersionInfo(reqChannel, force);
     res.json(data);
   });
-  app.post("/api/version/channel", async (req, res) => {
-    const active = getActiveUser();
+  function scheduleRestartAfterExit() {
+    if (process.env.MEDIAGRABBER_SUPERVISED === "1" || process.env.INVOCATION_ID) return true;
+    if (!IS_WINDOWS || IS_PACKAGED_BINARY) return false;
+    const bat = import_path.default.join(APP_ROOT, "deploy", "start-windows.bat");
+    if (!import_fs.default.existsSync(bat)) return false;
+    const logDir = import_path.default.join(APP_ROOT, "logs");
+    import_fs.default.mkdirSync(logDir, { recursive: true });
+    const log = import_path.default.join(logDir, `server-${PORT}.log`);
+    const q = (a) => /[\s"&|<>^]/.test(a) ? `"${a.replace(/"/g, '""')}"` : a;
+    const serverArgs = process.argv.slice(2).map(q).join(" ");
+    const cmdLine = `ping -n 6 127.0.0.1 >nul & ${q(bat)} ${serverArgs} >> ${q(log)} 2>&1`;
+    try {
+      const child = (0, import_child_process.spawn)("cmd.exe", ["/d", "/s", "/c", `"${cmdLine}"`], {
+        cwd: APP_ROOT,
+        detached: true,
+        stdio: "ignore",
+        windowsHide: true,
+        windowsVerbatimArguments: true
+      });
+      child.unref();
+      return true;
+    } catch (err) {
+      console.error("Could not schedule a restart:", err);
+      return false;
+    }
+  }
+  let isElevatedCache = null;
+  function isElevated() {
+    if (isElevatedCache !== null) return isElevatedCache;
+    try {
+      (0, import_child_process.execFileSync)("net", ["session"], { stdio: "ignore", windowsHide: true, timeout: 5e3 });
+      isElevatedCache = true;
+    } catch {
+      isElevatedCache = false;
+    }
+    return isElevatedCache;
+  }
+  const SERVICE_SCRIPT = import_path.default.join(APP_ROOT, "deploy", "service-windows.ps1");
+  function serviceCommand(action) {
+    let extra = PORT === 3e3 ? "" : ` -Port ${PORT}`;
+    const argv = process.argv.slice(2);
+    if (action === "Install" && argv.some((a, i) => a !== "--port" && argv[i - 1] !== "--port")) {
+      const joined = argv.map((a) => /\s/.test(a) ? `"${a}"` : a).join(" ");
+      extra += ` -ServerArgs '${joined.replace(/'/g, "''")}'`;
+    }
+    return `powershell -ExecutionPolicy Bypass -File "${SERVICE_SCRIPT}" -${action}${extra}`;
+  }
+  app.get("/api/server/service", async (req, res) => {
+    const active = getActiveUser(req);
     if (!active || active.role !== "admin") {
       return res.status(403).json({ error: "Administrator privileges required." });
     }
-    const channel = req.body?.channel === "stable" ? "stable" : "nightly";
-    const currentSettings = readJson(SETTINGS_FILE, {});
-    writeJson(SETTINGS_FILE, { ...currentSettings, update_channel: channel });
-    versionCacheByChannel.stable = { data: null, ts: 0 };
-    versionCacheByChannel.nightly = { data: null, ts: 0 };
-    const info = await resolveVersionInfo(channel, true);
-    res.json({ ok: true, channel, info });
+    const supervised = process.env.MEDIAGRABBER_SUPERVISED === "1";
+    if (!IS_WINDOWS || IS_PACKAGED_BINARY || !import_fs.default.existsSync(SERVICE_SCRIPT)) {
+      return res.json({ available: false, supervised, platform: process.platform });
+    }
+    let status = {};
+    try {
+      const psBin = resolveExecutable("pwsh") || resolveExecutable("powershell") || "powershell.exe";
+      const { stdout } = await execFileAsync(
+        psBin,
+        ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", SERVICE_SCRIPT, "-Status", "-Json", "-Port", String(PORT)],
+        { cwd: APP_ROOT, timeout: 2e4, windowsHide: true }
+      );
+      status = JSON.parse(String(stdout).trim().split(/\r?\n/).pop() || "{}");
+    } catch {
+    }
+    res.json({
+      available: true,
+      supervised,
+      installed: Boolean(status.installed),
+      task_name: status.task_name || (PORT === 3e3 ? "MediaGrabber" : `MediaGrabber-${PORT}`),
+      task_state: status.task_state || "",
+      elevated: isElevated(),
+      install_command: serviceCommand("Install"),
+      uninstall_command: serviceCommand("Uninstall")
+    });
+  });
+  app.post("/api/server/service/install", (req, res) => {
+    const active = getActiveUser(req);
+    if (!active || active.role !== "admin") {
+      return res.status(403).json({ error: "Administrator privileges required." });
+    }
+    if (!IS_WINDOWS || IS_PACKAGED_BINARY || !import_fs.default.existsSync(SERVICE_SCRIPT)) {
+      return res.status(400).json({ error: "The service option is for Windows installs from a git checkout." });
+    }
+    if (!isElevated()) {
+      return res.status(400).json({
+        error: "MediaGrabber is not running as administrator, so it cannot install the service itself. Run the command shown on this page.",
+        command: serviceCommand("Install")
+      });
+    }
+    const psBin = resolveExecutable("pwsh") || resolveExecutable("powershell") || "powershell.exe";
+    const q = (a) => /\s/.test(a) ? `"${a}"` : a;
+    const serverArgs = process.argv.slice(2).map(q).join(" ") || `--port ${PORT}`;
+    const logDir = import_path.default.join(APP_ROOT, "logs");
+    import_fs.default.mkdirSync(logDir, { recursive: true });
+    const installLog = import_path.default.join(logDir, "service-install.log");
+    const inner = `"${psBin}" -NoProfile -ExecutionPolicy Bypass -File "${SERVICE_SCRIPT}" -Install -Port ${PORT} -ServerArgs "${serverArgs.replace(/"/g, '\\"')}" > "${installLog}" 2>&1`;
+    try {
+      const child = (0, import_child_process.spawn)("cmd.exe", ["/d", "/s", "/c", `"start "" /b cmd /d /s /c "${inner}""`], {
+        cwd: APP_ROOT,
+        detached: true,
+        stdio: "ignore",
+        windowsHide: true,
+        windowsVerbatimArguments: true
+      });
+      child.unref();
+    } catch (err) {
+      return res.status(500).json({ error: err?.message || "Could not start the installer." });
+    }
+    res.json({ ok: true, message: "Installing the service. MediaGrabber restarts and the page reconnects in about 30 seconds." });
   });
   app.post("/api/version/update", async (req, res) => {
-    const active = getActiveUser();
+    const active = getActiveUser(req);
     if (!active || active.role !== "admin") {
       return res.status(403).json({ error: "Administrator privileges required." });
     }
@@ -39249,187 +40419,49 @@ Workspace: ${WORKSPACE_ROOT}`,
       versionCacheByChannel.nightly = { data: null, ts: 0 };
       const cwd = APP_ROOT;
       const current = CURRENT_APP_VERSION;
-      let zipUrl = "";
-      let binaryUrl = "";
-      let targetTag = selectedChannel === "stable" ? "latest stable" : "mediagrabber-nightly";
-      try {
-        const ghRes = await fetch(
-          "https://api.github.com/repos/ai-mayhemyt/mediagrabber/releases?per_page=30",
-          {
-            headers: { Accept: "application/vnd.github+json", "User-Agent": "MediaGrabber" },
-            signal: AbortSignal.timeout(6e3)
-          }
-        );
-        if (ghRes.ok) {
-          const releases = await ghRes.json();
-          if (Array.isArray(releases) && releases.length > 0) {
-            const published = releases.filter((r) => !r?.draft && r?.tag_name);
-            const matching = published.filter(
-              (r) => selectedChannel === "nightly" ? true : !isNightlyReleaseTag(String(r.tag_name).trim(), r)
-            );
-            const sorted = [...matching].sort(
-              (a, b) => cmpVer(String(b?.tag_name || ""), String(a?.tag_name || ""))
-            );
-            const top = sorted[0];
-            const topTag = String(top?.tag_name || "").trim();
-            if (topTag && cmpVer(topTag, current) > 0) {
-              targetTag = topTag;
-              const picked = pickPlatformReleaseAssets(top?.assets || []);
-              zipUrl = picked.zipUrl || "";
-              binaryUrl = picked.binaryUrl || "";
-            }
-          }
-        }
-      } catch {
-      }
+      void selectedChannel;
+      void current;
       if (IS_PACKAGED_BINARY) {
-        if (!binaryUrl) {
-          throw new Error(
-            `No standalone ${IS_WINDOWS ? ".exe" : "Linux binary"} release asset found for ${targetTag}.`
-          );
-        }
-        const dlRes = await fetch(binaryUrl, {
-          headers: { "User-Agent": "MediaGrabber" },
-          signal: AbortSignal.timeout(12e4)
+        return res.status(400).json({
+          ok: false,
+          error: "This install is a standalone binary. Update the fork from a git checkout instead."
         });
-        if (!dlRes.ok) {
-          throw new Error(`Failed to download binary update (${dlRes.status})`);
-        }
-        const dlBuf = Buffer.from(await dlRes.arrayBuffer());
-        if (dlBuf.length < 1024 * 1024) {
-          throw new Error("Downloaded executable asset appears incomplete.");
-        }
-        const execPath = process.execPath;
-        const stagedPath = `${execPath}.new`;
-        const backupPath = `${execPath}.old`;
-        import_fs.default.writeFileSync(stagedPath, dlBuf);
-        if (!IS_WINDOWS) {
-          import_fs.default.chmodSync(stagedPath, 493);
-        }
-        try {
-          if (import_fs.default.existsSync(backupPath)) import_fs.default.unlinkSync(backupPath);
-        } catch {
-        }
-        if (import_fs.default.existsSync(execPath)) {
-          import_fs.default.renameSync(execPath, backupPath);
-        }
-        import_fs.default.renameSync(stagedPath, execPath);
-        res.json({
-          ok: true,
-          message: `Updated standalone binary to ${targetTag} (${selectedChannel} channel). Restarting MediaGrabber...`
-        });
-        setTimeout(() => {
-          try {
-            const child = (0, import_child_process.spawn)(execPath, process.argv.slice(1), {
-              detached: true,
-              stdio: "ignore",
-              cwd: APP_ROOT
-            });
-            child.unref();
-          } catch {
-          }
-          process.exit(0);
-        }, 750);
-        return;
       }
-      if (zipUrl) {
-        const tmpZip = import_path.default.join(import_os.default.tmpdir(), "mediagrabber-auto-update.zip");
-        const dlRes = await fetch(zipUrl, {
-          headers: { "User-Agent": "MediaGrabber" },
-          signal: AbortSignal.timeout(6e4)
+      const info = await resolveVersionInfo("stable", true);
+      if (!info.update_available) {
+        return res.status(400).json({
+          ok: false,
+          error: `Already up to date with ${UPDATE_REPO} (${UPDATE_BRANCH}).`
         });
-        if (!dlRes.ok) {
-          throw new Error(`Failed to download update archive (${dlRes.status})`);
-        }
-        const dlBuf = Buffer.from(await dlRes.arrayBuffer());
-        import_fs.default.writeFileSync(tmpZip, dlBuf);
-        if (IS_WINDOWS) {
-          const psBin = resolveExecutable("pwsh") || resolveExecutable("powershell") || "powershell.exe";
-          await execFileAsync(
-            psBin,
-            ["-NoProfile", "-Command", `Expand-Archive -LiteralPath '${tmpZip.replace(/'/g, "''")}' -DestinationPath '${cwd.replace(/'/g, "''")}' -Force`],
-            { timeout: 6e4 }
-          );
-        } else {
-          await execFileAsync(
-            "python3",
-            ["-c", "import sys,zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])", tmpZip, cwd],
-            { timeout: 3e4 }
-          );
-        }
-        try {
-          import_fs.default.unlinkSync(tmpZip);
-        } catch {
-        }
-      } else {
-        await execFileAsync("git", ["fetch", "--all", "--tags"], { cwd, timeout: 2e4 });
-        if (selectedChannel === "stable") {
-          const info = await resolveVersionInfo("stable", true);
-          if (info.update_available && info.latest && info.latest !== "None published") {
-            targetTag = info.latest;
-            await execFileAsync("git", ["checkout", targetTag], { cwd, timeout: 2e4 });
-          } else {
-            return res.status(400).json({
-              ok: false,
-              error: `No newer full release is available above ${current} on mediagrabber.`
-            });
-          }
-        } else {
-          let currentBranch = "";
-          try {
-            const { stdout: bOut } = await execFileAsync(
-              "git",
-              ["rev-parse", "--abbrev-ref", "HEAD"],
-              { cwd, timeout: 5e3 }
-            );
-            const trimmed = bOut.trim();
-            if (trimmed && trimmed !== "HEAD") currentBranch = trimmed;
-          } catch {
-          }
-          if (currentBranch !== "mediagrabber-nightly") {
-            try {
-              await execFileAsync("git", ["checkout", "mediagrabber-nightly"], { cwd, timeout: 15e3 });
-            } catch {
-              try {
-                await execFileAsync(
-                  "git",
-                  ["checkout", "-B", "mediagrabber-nightly", "origin/mediagrabber-nightly"],
-                  { cwd, timeout: 15e3 }
-                );
-              } catch {
-              }
-            }
-          }
-          const candidates = ["mediagrabber-nightly", "mediagrabber"];
-          let pulled = false;
-          for (const br of candidates) {
-            try {
-              await execFileAsync("git", ["pull", "--ff-only", "origin", br], { cwd, timeout: 2e4 });
-              targetTag = br;
-              pulled = true;
-              break;
-            } catch {
-            }
-          }
-          if (!pulled) {
-            throw new Error("Could not pull latest commits from origin/mediagrabber-nightly or origin/mediagrabber.");
-          }
-        }
       }
+      const { stdout: branchOut } = await execFileAsync("git", ["rev-parse", "--abbrev-ref", "HEAD"], { cwd, timeout: 5e3 });
+      if (branchOut.trim() !== UPDATE_BRANCH) {
+        throw new Error(`The checkout is on "${branchOut.trim()}", not "${UPDATE_BRANCH}". Switch branches first.`);
+      }
+      const { stdout: statusOut } = await execFileAsync("git", ["status", "--porcelain", "--untracked-files=no"], { cwd, timeout: 1e4 });
+      const changed = statusOut.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !/dist-server\/server\.cjs$|dev-dist\//.test(l));
+      if (changed.length > 0) {
+        throw new Error(`Local code changes would be overwritten. Commit or stash them first: ${changed.join(", ")}`);
+      }
+      await execFileAsync("git", ["checkout", "--", "dist-server/server.cjs"], { cwd, timeout: 1e4 }).catch(() => {
+      });
+      await execFileAsync("git", ["fetch", `https://github.com/${UPDATE_REPO}.git`, UPDATE_BRANCH], { cwd, timeout: 6e4 });
+      await execFileAsync("git", ["merge", "--ff-only", "FETCH_HEAD"], { cwd, timeout: 3e4 });
+      const targetTag = info.latest;
       const npmBin = IS_WINDOWS ? "npm.cmd" : "npm";
       await execFileAsync(
         npmBin,
-        ["install", "--no-package-lock", "--legacy-peer-deps"],
+        ["install", "--no-package-lock", "--legacy-peer-deps", "--include=dev"],
         { cwd, timeout: 12e4, shell: IS_WINDOWS }
       );
       await execFileAsync(npmBin, ["run", "build"], { cwd, timeout: 12e4, shell: IS_WINDOWS });
-      await execFileAsync(npmBin, ["run", "build:server"], { cwd, timeout: 12e4, shell: IS_WINDOWS }).catch(() => {
-      });
+      await execFileAsync(npmBin, ["run", "build:server"], { cwd, timeout: 12e4, shell: IS_WINDOWS });
+      const comesBack = scheduleRestartAfterExit();
       res.json({
         ok: true,
-        message: `Updated to ${targetTag} (${selectedChannel} channel). Restarting MediaGrabber service...`
+        message: comesBack ? `Updated to ${targetTag} from ${UPDATE_REPO}. Restarting; the page reconnects in about 30 seconds.` : `Updated to ${targetTag} from ${UPDATE_REPO}. Restart MediaGrabber to load it.`
       });
-      setTimeout(() => process.exit(0), 750);
+      if (comesBack) setTimeout(() => process.exit(0), 750);
     } catch (err) {
       res.status(500).json({ ok: false, error: err?.message || "Update failed" });
     }
@@ -39439,6 +40471,8 @@ Workspace: ${WORKSPACE_ROOT}`,
     res.json({
       status: "ok",
       version: CURRENT_APP_VERSION,
+      edition: APP_EDITION,
+      update_repo: UPDATE_REPO,
       is_binary: IS_PACKAGED_BINARY,
       max_concurrent_downloads: getMaxConcurrentDownloads(),
       uptime_seconds: Math.round(process.uptime()),
@@ -39454,7 +40488,7 @@ Workspace: ${WORKSPACE_ROOT}`,
     });
   });
   app.post("/api/files/sign", (req, res) => {
-    const active = getActiveUser();
+    const active = getActiveUser(req);
     if (!active) {
       return res.status(401).json({ error: "Sign in required." });
     }
@@ -39592,6 +40626,7 @@ Workspace: ${WORKSPACE_ROOT}`,
           const parsed = await fetchYoutubeChannelFeed(ch.channelId);
           const sinceMs = ch.auto_since ? new Date(ch.auto_since).getTime() : 0;
           const autoMode = ch.auto_mode === "audio" ? "audio" : "video";
+          const feedTag = isLibraryTag(ch.tag) ? ch.tag : defaultTagFor(autoMode);
           for (const vid of parsed.videos) {
             const pubMs = new Date(vid.published).getTime();
             if (sinceMs > 0 && Number.isFinite(pubMs) && pubMs <= sinceMs) {
@@ -39606,7 +40641,9 @@ Workspace: ${WORKSPACE_ROOT}`,
               url: vid.url,
               title: vid.title,
               uploader: ch.title || vid.channelTitle,
-              mode: autoMode,
+              mode: libraryTagMode(feedTag),
+              tag: feedTag,
+              drive: ch.drive || void 0,
               options: { playlist_mode: "single" },
               engine: "YOUTUBE",
               status: "queued",
@@ -39644,15 +40681,16 @@ Workspace: ${WORKSPACE_ROOT}`,
     }
   }
   app.get("/api/feeds/youtube", async (req, res) => {
-    const active = getActiveUser();
+    const active = getActiveUser(req);
     if (!active) {
       return res.status(401).json({ error: "Sign in required." });
     }
     const force = req.query.force === "1";
     const channels = readJson(YOUTUBE_FEEDS_FILE, []);
     const now = Date.now();
+    const withDownloadedFlag = (list) => list.map((v) => ({ ...v, downloaded: isVideoAlreadySeenOrQueued(v.videoId, v.url) }));
     if (!force && ytFeedCache.videos.length > 0 && now - ytFeedCache.ts < 3e5) {
-      return res.json({ channels, videos: ytFeedCache.videos });
+      return res.json({ channels, videos: withDownloadedFlag(ytFeedCache.videos) });
     }
     const results = await Promise.all(
       channels.map(async (ch) => {
@@ -39664,12 +40702,12 @@ Workspace: ${WORKSPACE_ROOT}`,
         }
       })
     );
-    const videos = results.flat().sort((a, b) => new Date(b.published).getTime() - new Date(a.published).getTime()).slice(0, 30);
+    const videos = results.flat().sort((a, b) => new Date(b.published).getTime() - new Date(a.published).getTime());
     ytFeedCache = { videos, ts: now };
-    res.json({ channels, videos });
+    res.json({ channels, videos: withDownloadedFlag(videos) });
   });
   app.post("/api/feeds/youtube/add", async (req, res) => {
-    const active = getActiveUser();
+    const active = getActiveUser(req);
     if (!active) {
       return res.status(401).json({ error: "Sign in required." });
     }
@@ -39687,7 +40725,9 @@ Workspace: ${WORKSPACE_ROOT}`,
         title: channelTitle,
         addedAt: (/* @__PURE__ */ new Date()).toISOString(),
         auto_download: false,
-        auto_mode: "video"
+        auto_mode: isLibraryTag(req.body?.tag) ? libraryTagMode(req.body.tag) : "video",
+        ...isLibraryTag(req.body?.tag) ? { tag: req.body.tag } : {},
+        ...typeof req.body?.drive === "string" && req.body.drive.trim() ? { drive: req.body.drive.trim() } : {}
       };
       if (!existing) {
         channels.push(savedChannel);
@@ -39700,7 +40740,7 @@ Workspace: ${WORKSPACE_ROOT}`,
     }
   });
   app.post("/api/feeds/youtube/:channelId/auto", (req, res) => {
-    const active = getActiveUser();
+    const active = getActiveUser(req);
     if (!active) {
       return res.status(401).json({ error: "Sign in required." });
     }
@@ -39715,14 +40755,19 @@ Workspace: ${WORKSPACE_ROOT}`,
     const wasEnabled = Boolean(target.auto_download);
     target.auto_download = nextEnabled;
     target.auto_mode = nextMode;
+    if (isLibraryTag(req.body?.tag)) {
+      target.tag = req.body.tag;
+      target.auto_mode = libraryTagMode(req.body.tag);
+    }
+    if (typeof req.body?.drive === "string") target.drive = req.body.drive.trim() || void 0;
     if (nextEnabled && (!wasEnabled || !target.auto_since)) {
       target.auto_since = (/* @__PURE__ */ new Date()).toISOString();
     }
     writeJson(YOUTUBE_FEEDS_FILE, channels);
     res.json({ ok: true, channel: target, channels });
   });
-  app.post("/api/feeds/youtube/poll", async (_req, res) => {
-    const active = getActiveUser();
+  app.post("/api/feeds/youtube/poll", async (req, res) => {
+    const active = getActiveUser(req);
     if (!active) {
       return res.status(401).json({ error: "Sign in required." });
     }
@@ -39730,7 +40775,7 @@ Workspace: ${WORKSPACE_ROOT}`,
     res.json({ ok: true, ...result });
   });
   app.delete("/api/feeds/youtube/:channelId", (req, res) => {
-    const active = getActiveUser();
+    const active = getActiveUser(req);
     if (!active) {
       return res.status(401).json({ error: "Sign in required." });
     }
@@ -39741,11 +40786,444 @@ Workspace: ${WORKSPACE_ROOT}`,
     ytFeedCache = { videos: [], ts: 0 };
     res.json({ ok: true, channels: filtered });
   });
+  let simplifiarrSourceCache = { ts: 0, list: [] };
+  async function findSimplifiarrSources() {
+    if (!IS_WINDOWS) return [];
+    if (Date.now() - simplifiarrSourceCache.ts < 6e4) return simplifiarrSourceCache.list;
+    const programData = process.env.ProgramData || "C:\\ProgramData";
+    const found = /* @__PURE__ */ new Map();
+    const add = (dir, service = "", url = "") => {
+      const file = import_path.default.join(dir, "settings.json");
+      const key = file.toLowerCase();
+      if (!found.has(key) || service && !found.get(key).service) found.set(key, { file, service, url });
+    };
+    if (process.env.SIMPLIFIARR_SETTINGS) add(import_path.default.dirname(process.env.SIMPLIFIARR_SETTINGS), "SIMPLIFIARR_SETTINGS");
+    try {
+      const psBin = resolveExecutable("pwsh") || resolveExecutable("powershell") || "powershell.exe";
+      const { stdout } = await execFileAsync(
+        psBin,
+        [
+          "-NoProfile",
+          "-Command",
+          "Get-CimInstance Win32_Service | Where-Object { $_.PathName -match 'Simplifiarr' } | ForEach-Object { $_.Name + '|' + $_.PathName }"
+        ],
+        { timeout: 15e3, windowsHide: true }
+      );
+      for (const line of stdout.split(/\r?\n/)) {
+        const [name, ...rest] = line.split("|");
+        const cmd = rest.join("|");
+        if (!name || !cmd) continue;
+        const dataArg = cmd.match(/--Simplifiarr:DataPath=(?:"([^"]+)"|(\S+))/i);
+        const urlArg = cmd.match(/Url=(\S+)/i);
+        add(dataArg ? dataArg[1] || dataArg[2] : import_path.default.join(programData, "Simplifiarr"), name.trim(), urlArg ? urlArg[1] : "");
+      }
+    } catch {
+    }
+    try {
+      for (const entry of import_fs.default.readdirSync(programData, { withFileTypes: true })) {
+        if (entry.isDirectory() && /^simplifiarr/i.test(entry.name)) add(import_path.default.join(programData, entry.name));
+      }
+    } catch {
+    }
+    const list = [];
+    for (const meta of found.values()) {
+      const file = import_path.default.resolve(meta.file);
+      try {
+        const stat = import_fs.default.statSync(file);
+        const sx = JSON.parse(import_fs.default.readFileSync(file, "utf-8"));
+        const drives = Array.isArray(sx?.DriveProfiles) ? sx.DriveProfiles.length : 0;
+        list.push({ file, service: meta.service, url: meta.url, drives, modified: stat.mtime.toISOString() });
+      } catch {
+      }
+    }
+    list.sort((a, b) => b.modified.localeCompare(a.modified));
+    simplifiarrSourceCache = { ts: Date.now(), list };
+    return list;
+  }
+  app.get("/api/libraries", async (req, res) => {
+    if (!getActiveUser(req)) return res.status(401).json({ error: "Sign in required." });
+    const settings = readJson(SETTINGS_FILE, {});
+    const cfg = getLibraryConfig(settings);
+    const sources = await findSimplifiarrSources();
+    res.json({
+      tags: getLibraryTags(settings),
+      drives: cfg.drives,
+      defaults: cfg.defaults,
+      not_saved_yet: cfg.migrated,
+      simplifiarr_available: sources.length > 0,
+      simplifiarr_sources: sources
+    });
+  });
+  app.post("/api/libraries", (req, res) => {
+    const active = getActiveUser(req);
+    if (!active || active.role !== "admin") return res.status(403).json({ error: "Administrator privileges required." });
+    const customTags = [];
+    for (const t of Array.isArray(req.body?.custom_tags) ? req.body.custom_tags : []) {
+      const label = String(t?.label || "").trim();
+      if (!label || !isLibraryLayout(t?.layout)) continue;
+      const id = typeof t?.id === "string" && t.id.startsWith("custom-") ? t.id : customTagId(label);
+      if (LIBRARY_TAGS.some((b) => b.id === id) || customTags.some((c) => c.id === id)) continue;
+      customTags.push({ id, label, layout: t.layout });
+    }
+    const allTags = [...LIBRARY_TAGS, ...customTags];
+    const rawDrives = Array.isArray(req.body?.drives) ? req.body.drives : [];
+    const names = /* @__PURE__ */ new Set();
+    const drives = [];
+    for (const d of rawDrives) {
+      const name = String(d?.name || "").trim();
+      if (!name) return res.status(400).json({ error: "Every drive needs a name." });
+      if (names.has(name.toLowerCase())) return res.status(400).json({ error: `Two drives are named "${name}".` });
+      names.add(name.toLowerCase());
+      const paths = {};
+      for (const t of allTags) {
+        const raw = String(d?.paths?.[t.id] || "").trim();
+        if (!raw) continue;
+        const safe = isSafeLibraryBasePath(raw);
+        if (!safe) {
+          return res.status(400).json({ error: `${name} > ${t.label}: that folder is not allowed (system folder or drive root).` });
+        }
+        paths[t.id] = safe;
+      }
+      drives.push({ name, root: String(d?.root || "").trim(), enabled: d?.enabled !== false, paths });
+    }
+    if (drives.length === 0) return res.status(400).json({ error: "Add at least one drive." });
+    const defaults = {};
+    for (const t of allTags) {
+      const want = String(req.body?.defaults?.[t.id] || "").trim();
+      if (want && drives.some((d) => d.name === want)) defaults[t.id] = want;
+    }
+    const settings = readJson(SETTINGS_FILE, {});
+    settings.library_drives = drives;
+    settings.library_tag_defaults = defaults;
+    settings.library_custom_tags = customTags;
+    writeJson(SETTINGS_FILE, settings);
+    res.json({ ok: true, drives, defaults, tags: getLibraryTags(settings) });
+  });
+  app.get("/api/libraries/simplifiarr", async (req, res) => {
+    const active = getActiveUser(req);
+    if (!active || active.role !== "admin") return res.status(403).json({ error: "Administrator privileges required." });
+    const sources = await findSimplifiarrSources();
+    const wanted = String(req.query.source || "").trim();
+    const source = wanted ? sources.find((s) => s.file.toLowerCase() === import_path.default.resolve(wanted).toLowerCase()) : sources[0];
+    if (!source) return res.status(404).json({ error: "No Simplifiarr settings were found on this PC." });
+    try {
+      const sx = JSON.parse(import_fs.default.readFileSync(source.file, "utf-8"));
+      const profiles = Array.isArray(sx?.DriveProfiles) ? sx.DriveProfiles : [];
+      const norm = (v) => v.toLowerCase().replace(/[^a-z0-9]/g, "");
+      const libKinds = {
+        movies: "movie",
+        movie: "movie",
+        tv: "episode",
+        videos: "episode",
+        video: "episode",
+        music: "album",
+        audiobooks: "audiobook",
+        books: "audiobook",
+        podcasts: "podcast"
+      };
+      const customTags = [];
+      const tagForCustom = /* @__PURE__ */ new Map();
+      for (const lib of Array.isArray(sx?.CustomLibraries) ? sx.CustomLibraries : []) {
+        const name = String(lib?.Name || "").trim();
+        const id = String(lib?.Id || "").trim();
+        if (!name || !id) continue;
+        const builtin = LIBRARY_TAGS.find((t) => norm(t.label) === norm(name) || norm(t.id) === norm(name));
+        if (builtin) {
+          tagForCustom.set(id, builtin.id);
+          continue;
+        }
+        const tagId = customTagId(name);
+        const layout = libKinds[norm(String(lib?.Kind || ""))] || "episode";
+        if (!customTags.some((c) => c.id === tagId)) customTags.push({ id: tagId, label: name, layout });
+        tagForCustom.set(id, tagId);
+      }
+      const drives = profiles.map((dp) => {
+        const paths = {};
+        const put = (tag, value) => {
+          const v = String(value || "").trim();
+          if (v) paths[tag] = v;
+        };
+        put("movies", dp.MovieLibraryPath);
+        put("tv", dp.TvLibraryPath);
+        put("music", dp.MusicLibraryPath);
+        put("audiobooks", dp.AudiobookLibraryPath);
+        for (const [key, folders] of Object.entries(dp.CustomFolders || {})) {
+          const byName = LIBRARY_TAGS.find((t) => norm(t.label) === norm(key) || norm(t.id) === norm(key));
+          const tag = tagForCustom.get(key) || byName?.id;
+          if (tag) put(tag, folders?.LibraryPath);
+        }
+        return {
+          name: String(dp.Name || dp.DriveRoot || "Drive"),
+          root: String(dp.DriveRoot || ""),
+          enabled: dp.Enabled !== false,
+          paths
+        };
+      });
+      res.json({ ok: true, source: source.file, drives, custom_tags: customTags });
+    } catch (err) {
+      res.status(400).json({ error: `Could not read Simplifiarr settings: ${err?.message || err}` });
+    }
+  });
+  const SPOTIFY_FEEDS_FILE = import_path.default.join(STATE_DIR, "spotify_feeds.json");
+  const spotifyItemCache = /* @__PURE__ */ new Map();
+  let spotifyToken = null;
+  function parseSpotifyUrl(raw) {
+    const m = String(raw || "").trim().match(/(?:open\.spotify\.com\/(?:intl-[a-z]{2}\/)?|spotify:)(playlist|artist)[/:]([A-Za-z0-9]{10,40})/i);
+    if (!m) return null;
+    return { kind: m[1].toLowerCase(), id: m[2] };
+  }
+  async function fetchSpotifyPlaylist(id) {
+    const resp = await fetch(`https://open.spotify.com/embed/playlist/${encodeURIComponent(id)}`, {
+      headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)", "Accept-Language": "en" },
+      signal: AbortSignal.timeout(2e4)
+    });
+    if (!resp.ok) throw new Error(`Spotify returned HTTP ${resp.status} for this playlist.`);
+    const html = await resp.text();
+    const m = html.match(/<script id="__NEXT_DATA__" type="application\/json">([\s\S]*?)<\/script>/);
+    if (!m) throw new Error("Could not read this playlist from Spotify (is it public?).");
+    const entity = JSON.parse(m[1])?.props?.pageProps?.state?.data?.entity;
+    if (!entity || !Array.isArray(entity.trackList)) throw new Error("This Spotify playlist has no readable tracks.");
+    const images = entity.visualIdentity?.image || entity.coverArt?.sources || [];
+    const image = [...images].sort((a, b) => (b.maxWidth || b.width || 0) - (a.maxWidth || a.width || 0))[0]?.url || "";
+    const items = entity.trackList.map((t) => {
+      const trackId = String(t.uri || "").split(":").pop() || "";
+      return {
+        id: trackId,
+        feedId: id,
+        title: String(t.title || ""),
+        subtitle: String(t.subtitle || ""),
+        url: `https://open.spotify.com/track/${trackId}`,
+        image
+      };
+    }).filter((t) => t.id);
+    return { title: String(entity.name || entity.title || "Spotify playlist"), image, items };
+  }
+  async function getSpotifyToken() {
+    if (spotifyToken && spotifyToken.expires > Date.now() + 6e4) return spotifyToken.value;
+    const settings = readJson(SETTINGS_FILE, {});
+    const clientId = String(settings.spotify_client_id || "").trim();
+    const clientSecret = String(settings.spotify_client_secret || "").trim();
+    if (!clientId || !clientSecret) {
+      throw new Error("Following an artist needs a Spotify Client ID and Secret (add them on the Home page under Spotify keys).");
+    }
+    const resp = await fetch("https://accounts.spotify.com/api/token", {
+      method: "POST",
+      headers: {
+        Authorization: `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString("base64")}`,
+        "Content-Type": "application/x-www-form-urlencoded"
+      },
+      body: "grant_type=client_credentials",
+      signal: AbortSignal.timeout(15e3)
+    });
+    if (!resp.ok) throw new Error(`Spotify rejected the Client ID/Secret (HTTP ${resp.status}).`);
+    const data = await resp.json();
+    spotifyToken = { value: String(data.access_token), expires: Date.now() + Number(data.expires_in || 3600) * 1e3 };
+    return spotifyToken.value;
+  }
+  async function fetchSpotifyArtist(id) {
+    const token = await getSpotifyToken();
+    const get = async (url) => {
+      const r = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15e3) });
+      if (!r.ok) throw new Error(`Spotify API returned HTTP ${r.status}.`);
+      return r.json();
+    };
+    const artist = await get(`https://api.spotify.com/v1/artists/${encodeURIComponent(id)}`);
+    const albums = await get(
+      `https://api.spotify.com/v1/artists/${encodeURIComponent(id)}/albums?include_groups=album,single&limit=20`
+    );
+    const image = artist.images?.[0]?.url || "";
+    const items = (albums.items || []).map((a) => ({
+      id: String(a.id),
+      feedId: id,
+      title: String(a.name || ""),
+      subtitle: `${a.album_type === "single" ? "Single" : "Album"} \xB7 ${a.release_date || ""}`,
+      url: a.external_urls?.spotify || `https://open.spotify.com/album/${a.id}`,
+      image: a.images?.[0]?.url || image,
+      date: String(a.release_date || "")
+    })).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    return { title: String(artist.name || "Spotify artist"), image, items };
+  }
+  async function loadSpotifyFeed(feed, force = false) {
+    const key = `${feed.kind}:${feed.id}`;
+    const cached = spotifyItemCache.get(key);
+    if (!force && cached && Date.now() - cached.ts < 3e5) return cached;
+    const data = feed.kind === "playlist" ? await fetchSpotifyPlaylist(feed.id) : await fetchSpotifyArtist(feed.id);
+    const entry = { ts: Date.now(), ...data };
+    spotifyItemCache.set(key, entry);
+    return entry;
+  }
+  function queueSpotifyJob(item, feedTitle, tag = "music", drive) {
+    const jobId = import_crypto.default.randomUUID();
+    const job = {
+      job_id: jobId,
+      url: item.url,
+      title: item.title,
+      uploader: item.subtitle || feedTitle,
+      mode: "audio",
+      tag: libraryTagMode(tag) === "audio" ? tag : "music",
+      drive,
+      options: { playlist_mode: "single" },
+      engine: "SPOTIFY",
+      status: "queued",
+      progress: 0,
+      file: null,
+      thumbnail: item.image || DEFAULT_YT_THUMB,
+      output_dir: null,
+      log: [`[auto-grab] Auto-queued from Spotify feed ${feedTitle}: ${item.title}`],
+      created_at: (/* @__PURE__ */ new Date()).toISOString()
+    };
+    queue.set(jobId, job);
+  }
+  let spotifyPollRunning = false;
+  async function pollSpotifyFeeds() {
+    if (spotifyPollRunning) return 0;
+    spotifyPollRunning = true;
+    let queuedCount = 0;
+    try {
+      const feeds = readJson(SPOTIFY_FEEDS_FILE, []);
+      for (const feed of feeds) {
+        if (!feed.auto_download) continue;
+        try {
+          const data = await loadSpotifyFeed(feed, true);
+          const seen = new Set(feed.seen || []);
+          const since = feed.auto_since ? feed.auto_since.slice(0, 10) : "";
+          for (const item of data.items) {
+            if (seen.has(item.id)) continue;
+            seen.add(item.id);
+            if (feed.kind === "artist" && since && item.date && item.date < since) continue;
+            if (isVideoAlreadySeenOrQueued(item.id, item.url)) continue;
+            queueSpotifyJob(item, feed.title, isLibraryTag(feed.tag) ? feed.tag : "music", feed.drive);
+            queuedCount++;
+          }
+          feed.seen = [...seen];
+          feed.last_error = void 0;
+        } catch (err) {
+          feed.last_error = String(err?.message || err);
+        }
+        feed.last_checked_at = (/* @__PURE__ */ new Date()).toISOString();
+      }
+      writeJson(SPOTIFY_FEEDS_FILE, feeds);
+      if (queuedCount > 0) {
+        persistQueue();
+        scheduleQueueWorker();
+      }
+      return queuedCount;
+    } finally {
+      spotifyPollRunning = false;
+    }
+  }
+  function publicSpotifyFeed(f) {
+    const { seen, ...rest } = f;
+    return { ...rest, seen_count: (seen || []).length };
+  }
+  app.get("/api/feeds/spotify", async (req, res) => {
+    if (!getActiveUser(req)) return res.status(401).json({ error: "Sign in required." });
+    const force = req.query.force === "1";
+    const feeds = readJson(SPOTIFY_FEEDS_FILE, []);
+    const settings = readJson(SETTINGS_FILE, {});
+    const results = await Promise.all(
+      feeds.map(async (f) => {
+        try {
+          const data = await loadSpotifyFeed(f, force);
+          const items = f.kind === "playlist" ? [...data.items].reverse() : data.items;
+          return {
+            feed: publicSpotifyFeed(f),
+            items: items.slice(0, 12).map((it) => ({
+              ...it,
+              downloaded: isVideoAlreadySeenOrQueued(it.id, it.url)
+            })),
+            error: null
+          };
+        } catch (err) {
+          return { feed: publicSpotifyFeed(f), items: [], error: String(err?.message || err) };
+        }
+      })
+    );
+    res.json({
+      feeds: results,
+      has_credentials: Boolean(settings.spotify_client_id && settings.spotify_client_secret)
+    });
+  });
+  app.post("/api/feeds/spotify/add", async (req, res) => {
+    if (!getActiveUser(req)) return res.status(401).json({ error: "Sign in required." });
+    const parsed = parseSpotifyUrl(String(req.body?.url || ""));
+    if (!parsed) {
+      return res.status(400).json({ error: "Paste a Spotify playlist or artist link (open.spotify.com/playlist/\u2026 or /artist/\u2026)." });
+    }
+    try {
+      const data = await loadSpotifyFeed(parsed, true);
+      const feeds = readJson(SPOTIFY_FEEDS_FILE, []);
+      let feed = feeds.find((f) => f.id === parsed.id && f.kind === parsed.kind);
+      if (!feed) {
+        feed = {
+          id: parsed.id,
+          kind: parsed.kind,
+          title: data.title,
+          image: data.image,
+          url: `https://open.spotify.com/${parsed.kind}/${parsed.id}`,
+          addedAt: (/* @__PURE__ */ new Date()).toISOString(),
+          auto_download: false,
+          tag: isLibraryTag(req.body?.tag) && libraryTagMode(req.body.tag) === "audio" ? req.body.tag : "music",
+          ...typeof req.body?.drive === "string" && req.body.drive.trim() ? { drive: req.body.drive.trim() } : {},
+          // What is there today counts as seen; Auto-Grab only picks up what is added later.
+          seen: data.items.map((i) => i.id)
+        };
+        feeds.push(feed);
+        writeJson(SPOTIFY_FEEDS_FILE, feeds);
+      }
+      res.status(201).json({ ok: true, feed: publicSpotifyFeed(feed) });
+    } catch (err) {
+      res.status(400).json({ error: err?.message || "Could not read that Spotify link." });
+    }
+  });
+  app.post("/api/feeds/spotify/:kind/:id/auto", (req, res) => {
+    if (!getActiveUser(req)) return res.status(401).json({ error: "Sign in required." });
+    const feeds = readJson(SPOTIFY_FEEDS_FILE, []);
+    const feed = feeds.find((f) => f.id === req.params.id && f.kind === req.params.kind);
+    if (!feed) return res.status(404).json({ error: "Feed not found." });
+    if ("auto_download" in (req.body || {})) {
+      const next = Boolean(req.body?.auto_download);
+      if (next && !feed.auto_download) feed.auto_since = (/* @__PURE__ */ new Date()).toISOString();
+      feed.auto_download = next;
+    }
+    if (isLibraryTag(req.body?.tag) && libraryTagMode(req.body.tag) === "audio") feed.tag = req.body.tag;
+    if (typeof req.body?.drive === "string") feed.drive = req.body.drive.trim() || void 0;
+    writeJson(SPOTIFY_FEEDS_FILE, feeds);
+    res.json({ ok: true, feed: publicSpotifyFeed(feed) });
+  });
+  app.delete("/api/feeds/spotify/:kind/:id", (req, res) => {
+    if (!getActiveUser(req)) return res.status(401).json({ error: "Sign in required." });
+    const feeds = readJson(SPOTIFY_FEEDS_FILE, []);
+    writeJson(
+      SPOTIFY_FEEDS_FILE,
+      feeds.filter((f) => !(f.id === req.params.id && f.kind === req.params.kind))
+    );
+    spotifyItemCache.delete(`${req.params.kind}:${req.params.id}`);
+    res.json({ ok: true });
+  });
+  app.post("/api/feeds/spotify/credentials", (req, res) => {
+    const active = getActiveUser(req);
+    if (!active || active.role !== "admin") return res.status(403).json({ error: "Administrator privileges required." });
+    const settings = readJson(SETTINGS_FILE, {});
+    settings.spotify_client_id = String(req.body?.client_id || "").trim();
+    settings.spotify_client_secret = String(req.body?.client_secret || "").trim();
+    writeJson(SETTINGS_FILE, settings);
+    spotifyToken = null;
+    res.json({ ok: true, has_credentials: Boolean(settings.spotify_client_id && settings.spotify_client_secret) });
+  });
+  app.post("/api/feeds/poll", async (req, res) => {
+    if (!getActiveUser(req)) return res.status(401).json({ error: "Sign in required." });
+    const yt = await pollYoutubeAutoDownloads();
+    const sp = await pollSpotifyFeeds();
+    res.json({ ok: true, queued: yt.queuedCount + sp });
+  });
   setInterval(() => {
     void pollYoutubeAutoDownloads();
+    void pollSpotifyFeeds();
   }, 15 * 6e4);
   setTimeout(() => {
     void pollYoutubeAutoDownloads();
+    void pollSpotifyFeeds();
   }, 3e4);
   async function probeToolVersion(bin, args) {
     if (!bin) return null;
@@ -39875,8 +41353,8 @@ Workspace: ${WORKSPACE_ROOT}`,
       return { ok: false, output: msg.trim() };
     }
   }
-  app.get("/api/server/dependencies", async (_req, res) => {
-    const active = getActiveUser();
+  app.get("/api/server/dependencies", async (req, res) => {
+    const active = getActiveUser(req);
     if (!active || active.role !== "admin") {
       return res.status(403).json({ error: "Administrator privileges required." });
     }
@@ -39884,7 +41362,7 @@ Workspace: ${WORKSPACE_ROOT}`,
     res.json(report);
   });
   app.post("/api/server/dependencies/update", async (req, res) => {
-    const active = getActiveUser();
+    const active = getActiveUser(req);
     if (!active || active.role !== "admin") {
       return res.status(403).json({ error: "Administrator privileges required." });
     }
@@ -39964,87 +41442,6 @@ ${pipRes.output}`);
       report
     });
   });
-  if (!import_fs.default.existsSync(NETWATCH_FILE)) {
-    writeJson(NETWATCH_FILE, {
-      timer_active: true,
-      timer_enabled: true,
-      last_run_ts: (/* @__PURE__ */ new Date()).toISOString(),
-      consecutive_failures: 0,
-      iface: "eth0",
-      gateway: "127.0.0.1",
-      recent_log: [
-        `[${(/* @__PURE__ */ new Date()).toISOString()}] mg-netwatch initialized (OK \u2014 0 failures)`
-      ]
-    });
-  }
-  app.get("/api/server/netwatch", (_req, res) => {
-    const state = readJson(NETWATCH_FILE, {});
-    const lastMs = state.last_run_ts ? new Date(state.last_run_ts).getTime() : Date.now();
-    const elapsed = Math.floor((Date.now() - lastMs) / 1e3) % 60;
-    const nextRunSeconds = state.timer_active ? Math.max(1, 60 - elapsed) : 0;
-    res.json({
-      timer_active: Boolean(state.timer_active),
-      timer_enabled: Boolean(state.timer_enabled),
-      next_run_seconds: nextRunSeconds,
-      last_run_ts: state.last_run_ts || null,
-      consecutive_failures: Number(state.consecutive_failures || 0),
-      iface: state.iface || "eth0",
-      gateway: state.gateway || "127.0.0.1",
-      recent_log: state.recent_log || []
-    });
-  });
-  app.post("/api/server/netwatch/action", (req, res) => {
-    const action = String(req.body?.action || "").trim();
-    const state = readJson(NETWATCH_FILE, { recent_log: [] });
-    const ts = (/* @__PURE__ */ new Date()).toISOString();
-    if (action === "run") {
-      state.last_run_ts = ts;
-      state.consecutive_failures = 0;
-      state.recent_log = [
-        ...(state.recent_log || []).slice(-9),
-        `[${ts}] Manual check passed \u2014 gateway reachable`
-      ];
-      writeJson(NETWATCH_FILE, state);
-      return res.json({ ok: true, message: "Network watchdog check passed." });
-    }
-    if (action === "enable") {
-      state.timer_active = true;
-      state.timer_enabled = true;
-      state.recent_log = [...(state.recent_log || []).slice(-9), `[${ts}] Timer enabled`];
-      writeJson(NETWATCH_FILE, state);
-      return res.json({ ok: true, message: "Watchdog timer enabled." });
-    }
-    if (action === "disable") {
-      state.timer_active = false;
-      state.timer_enabled = false;
-      state.recent_log = [...(state.recent_log || []).slice(-9), `[${ts}] Timer disabled`];
-      writeJson(NETWATCH_FILE, state);
-      return res.json({ ok: true, message: "Watchdog timer disabled." });
-    }
-    if (action === "restart_mediagrabber") {
-      state.recent_log = [...(state.recent_log || []).slice(-9), `[${ts}] Worker queue reloaded cleanly`];
-      writeJson(NETWATCH_FILE, state);
-      return res.json({ ok: true, message: "MediaGrabber services reloaded." });
-    }
-    return res.status(400).json({ ok: false, error: "Unknown action" });
-  });
-  app.post("/api/settings/email/test", (req, res) => {
-    const settings = readJson(SETTINGS_FILE, {});
-    const host = String(settings.smtp_host || "").trim();
-    const port = String(settings.smtp_port || "").trim();
-    const user = String(settings.smtp_user || "").trim();
-    const to = String(req.body?.to || user || "").trim();
-    if (!host || !port) {
-      return res.status(400).json({ ok: false, error: "Configure and save SMTP Host and Port first." });
-    }
-    if (!to) {
-      return res.status(400).json({ ok: false, error: "Enter a recipient address or SMTP Username." });
-    }
-    res.json({
-      ok: true,
-      message: `SMTP test payload validated for ${to} via ${host}:${port}.`
-    });
-  });
   app.get("/api/notifications/vapid-public-key", (_req, res) => {
     try {
       const keys = ensureWebPushConfigured();
@@ -40104,7 +41501,7 @@ ${pipRes.output}`);
     }
   });
   app.get("/api/server/export-bundle", async (req, res) => {
-    const active = getActiveUser();
+    const active = getActiveUser(req);
     if (!active || active.role !== "admin") {
       return res.status(403).json({ error: "Administrator privileges required." });
     }
@@ -40196,55 +41593,6 @@ with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
       return res.download(outZip, `mediagrabber-${BASE_APP_VERSION}.zip`);
     } catch (err) {
       res.status(500).json({ error: err?.message || "Failed to package source bundle" });
-    }
-  });
-  app.get("/api/server/export-jellyfin-plugin", async (_req, res) => {
-    const active = getActiveUser();
-    if (!active || active.role !== "admin") {
-      return res.status(403).json({ error: "Administrator privileges required." });
-    }
-    const bundleSourceRoot = import_fs.default.existsSync(import_path.default.join(BUNDLE_ROOT, "jellyfin-plugin")) ? BUNDLE_ROOT : process.cwd();
-    const pluginDir = import_path.default.join(bundleSourceRoot, "jellyfin-plugin");
-    if (!import_fs.default.existsSync(pluginDir)) {
-      return res.status(404).json({ error: "Jellyfin plugin directory not found." });
-    }
-    try {
-      const outZip = import_path.default.join(import_os.default.tmpdir(), "MediaGrabber-Jellyfin-Edition.zip");
-      const pyBin = resolveExecutable("python3") || resolveExecutable("python");
-      if (pyBin) {
-        const pyScript = `
-import os, sys, zipfile
-out_zip = sys.argv[1]
-src_dir = sys.argv[2]
-skip_dirs = {'node_modules', 'dist', '.git', 'bin', 'obj'}
-with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as zf:
-    for root, dirs, files in os.walk(src_dir):
-        dirs[:] = [d for d in dirs if d not in skip_dirs]
-        for f in files:
-            if f == '.env':
-                continue
-            fp = os.path.join(root, f)
-            arcname = os.path.relpath(fp, src_dir)
-            zf.write(fp, arcname)
-`;
-        await execFileAsync(pyBin, ["-c", pyScript, outZip, pluginDir], {
-          cwd: bundleSourceRoot,
-          timeout: 15e3
-        });
-      } else if (IS_WINDOWS) {
-        const psBin = resolveExecutable("pwsh") || resolveExecutable("powershell") || "powershell.exe";
-        await execFileAsync(
-          psBin,
-          ["-NoProfile", "-Command", `Compress-Archive -Path '${pluginDir.replace(/'/g, "''")}\\*' -DestinationPath '${outZip.replace(/'/g, "''")}' -Force`],
-          { cwd: bundleSourceRoot, timeout: 3e4 }
-        );
-      } else {
-        throw new Error("python3 is required to package Jellyfin plugin archive.");
-      }
-      res.setHeader("Content-Type", "application/zip");
-      return res.download(outZip, "MediaGrabber-Jellyfin-Edition.zip");
-    } catch (err) {
-      res.status(500).json({ error: err?.message || "Failed to package Jellyfin plugin repository" });
     }
   });
   const httpServer = import_http.default.createServer(app);

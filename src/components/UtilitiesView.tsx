@@ -145,6 +145,17 @@ export const UtilitiesView: React.FC<UtilitiesViewProps> = ({
   const [versionInfo, setVersionInfo] = useState<VersionInfo | null>(null);
   const [checkingVersion, setCheckingVersion] = useState(false);
   const [installingUpdate, setInstallingUpdate] = useState(false);
+  const [serviceInfo, setServiceInfo] = useState<{
+    available: boolean;
+    supervised: boolean;
+    installed?: boolean;
+    task_name?: string;
+    task_state?: string;
+    elevated?: boolean;
+    install_command?: string;
+    uninstall_command?: string;
+  } | null>(null);
+  const [installingService, setInstallingService] = useState(false);
   const [depReport, setDepReport] = useState<DependencyHealthReport | null>(null);
   const [loadingDeps, setLoadingDeps] = useState(false);
   const [updatingDeps, setUpdatingDeps] = useState<string | null>(null);
@@ -291,6 +302,59 @@ export const UtilitiesView: React.FC<UtilitiesViewProps> = ({
     } catch {
       // ignore
     }
+    fetch('/api/server/service', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => setServiceInfo(d))
+      .catch(() => {});
+  };
+
+  // After an update or service install the server restarts: wait for it, then reload.
+  const reloadWhenServerIsBack = async () => {
+    await new Promise((ok) => setTimeout(ok, 4000));
+    for (let i = 0; i < 60; i++) {
+      try {
+        const r = await fetch('/api/version/info', { cache: 'no-store' });
+        if (r.ok) {
+          window.location.reload();
+          return;
+        }
+      } catch {
+        // still restarting
+      }
+      await new Promise((ok) => setTimeout(ok, 2000));
+    }
+    onNotify('error', 'MediaGrabber has not come back after 2 minutes. Check the server log in the logs folder on the server PC.');
+  };
+
+  const installService = () => {
+    onConfirm(
+      'Run MediaGrabber as a Service',
+      'Install MediaGrabber as a Windows service? It restarts now (downloads in progress stop), then starts with Windows and comes back by itself after updates and crashes.',
+      async () => {
+        setInstallingService(true);
+        try {
+          const res = await fetch('/api/server/service/install', { method: 'POST' });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.ok) {
+            onNotify('error', data.error || 'Could not install the service.');
+            return;
+          }
+          onNotify('success', data.message || 'Installing the service...');
+          await reloadWhenServerIsBack();
+        } catch {
+          onNotify('error', 'Failed to contact the server.');
+        } finally {
+          setInstallingService(false);
+        }
+      }
+    );
+  };
+
+  const copyText = (text: string) => {
+    void navigator.clipboard?.writeText(text).then(
+      () => onNotify('success', 'Copied.'),
+      () => onNotify('error', 'Could not copy; select the text instead.')
+    );
   };
 
 
@@ -333,6 +397,7 @@ export const UtilitiesView: React.FC<UtilitiesViewProps> = ({
             return;
           }
           onNotify('success', data.message || `Updated to ${target}. Restarting...`);
+          if (/restarting/i.test(String(data.message || ''))) await reloadWhenServerIsBack();
         } catch {
           onNotify('error', 'Failed to contact server for update.');
         } finally {
@@ -1767,6 +1832,75 @@ export const UtilitiesView: React.FC<UtilitiesViewProps> = ({
               </div>
             </div>
           </section>
+
+          {serviceInfo?.available && (
+            <section
+              className="p-5 rounded-xl border flex flex-col gap-3"
+              style={{ backgroundColor: 'var(--mg-card)', borderColor: 'var(--mg-border)' }}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-display text-sm font-semibold flex items-center gap-2">
+                    <Activity className="w-4 h-4" />
+                    <span>Run as a Windows Service</span>
+                  </h2>
+                  <p className="text-xs mt-1" style={{ color: 'var(--mg-muted)' }}>
+                    {serviceInfo.supervised
+                      ? `Running as the "${serviceInfo.task_name}" service: it starts with Windows, runs with no window, and comes back by itself after updates and crashes.`
+                      : 'MediaGrabber is running by hand, so it stops when its window closes or the PC restarts. As a service it starts with Windows (before you sign in), runs with no window, and comes back by itself after updates and crashes.'}
+                  </p>
+                </div>
+                {!serviceInfo.supervised && serviceInfo.elevated && (
+                  <button
+                    type="button"
+                    disabled={installingService}
+                    onClick={installService}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold text-white whitespace-nowrap shrink-0 disabled:opacity-50"
+                    style={{ backgroundColor: 'var(--mg-accent)' }}
+                  >
+                    <Activity className="w-3.5 h-3.5" />
+                    <span>{installingService ? 'Installing...' : 'Install as Service'}</span>
+                  </button>
+                )}
+              </div>
+              {!serviceInfo.supervised && serviceInfo.installed && (
+                <p className="text-xs" style={{ color: 'var(--mg-muted)' }}>
+                  The service is installed (state: {serviceInfo.task_state || 'unknown'}) but this copy was started by hand.
+                  Close this copy and reboot, or run the install command below again.
+                </p>
+              )}
+              {!serviceInfo.supervised && !serviceInfo.elevated && serviceInfo.install_command && (
+                <div className="flex flex-col gap-1.5">
+                  <p className="text-xs" style={{ color: 'var(--mg-muted)' }}>
+                    Installing needs admin rights. On the server PC, open PowerShell and run this (Windows asks for
+                    permission):
+                  </p>
+                  <div className="flex items-start gap-2">
+                    <code
+                      className="flex-1 min-w-0 break-all text-[11px] font-mono p-2 rounded-lg border select-all"
+                      style={{ backgroundColor: 'var(--mg-bg)', borderColor: 'var(--mg-border)' }}
+                    >
+                      {serviceInfo.install_command}
+                    </code>
+                    <button
+                      type="button"
+                      onClick={() => copyText(serviceInfo.install_command || '')}
+                      className="px-2.5 py-1.5 rounded-lg border text-xs shrink-0"
+                      style={{ backgroundColor: 'var(--mg-bg)', borderColor: 'var(--mg-border)' }}
+                    >
+                      Copy
+                    </button>
+                  </div>
+                </div>
+              )}
+              {serviceInfo.supervised && serviceInfo.uninstall_command && (
+                <p className="text-xs" style={{ color: 'var(--mg-muted)' }}>
+                  To go back to starting it by hand, run{' '}
+                  <code className="font-mono break-all select-all">{serviceInfo.uninstall_command}</code> on the server PC.
+                </p>
+              )}
+            </section>
+          )}
 
           <section
             className="p-5 rounded-xl border flex flex-col gap-4"

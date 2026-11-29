@@ -1,6 +1,7 @@
 # MediaGrabber (Simplifiarr fork) - Windows 10 & Windows 11 installer
 # Installs FFmpeg, Python and the downloaders, clones the fork's "mediagrabber" branch,
-# builds the app and (with -RegisterStartupTask) starts it at logon.
+# builds the app and (with -Service) installs it as a Windows service that starts with
+# Windows and restarts itself after updates and crashes.
 param(
     # Kept so older commands still work; the fork has a single branch.
     [ValidateSet("stable", "nightly", "")]
@@ -8,6 +9,8 @@ param(
     [int]$Port = 3000,
     [string]$InstallDir = "C:\MediaGrabber",
     [string]$DataDir = $(Join-Path $env:LOCALAPPDATA "MediaGrabber"),
+    # Install as a Windows service (deploy\service-windows.ps1). -RegisterStartupTask is the old name.
+    [switch]$Service,
     [switch]$RegisterStartupTask,
     [switch]$SkipExe
 )
@@ -288,7 +291,13 @@ if (-not $SkipExe) {
     }
 }
 
-if ($RegisterStartupTask) {
+if ($RegisterStartupTask) { $Service = $true }
+$ServiceScript = Join-Path $InstallDir "deploy\service-windows.ps1"
+if ($Service -and (Test-Path $ServiceScript) -and (Test-Path (Join-Path $InstallDir "dist-server\server.cjs"))) {
+    $svcArgs = "--port $Port"
+    if ($DataDir -ne (Join-Path $env:LOCALAPPDATA "MediaGrabber")) { $svcArgs += " --data-dir `"$DataDir`"" }
+    & $ServiceScript -Install -Port $Port -ServerArgs $svcArgs
+} elseif ($Service) {
     if ($RootExe -and (Test-Path $RootExe)) {
         $Action = New-ScheduledTaskAction -Execute $RootExe -Argument "--port $Port --data-dir `"$DataDir`"" -WorkingDirectory $InstallDir
     } else {

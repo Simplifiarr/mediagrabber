@@ -140,6 +140,7 @@ const QUEUE_FILE = path.join(STATE_DIR, 'queue.json');
 const USERS_FILE = path.join(STATE_DIR, 'users.json');
 const SCHEDULE_FILE = path.join(STATE_DIR, 'scheduled_jobs.json');
 const TOKENS_FILE = path.join(STATE_DIR, 'api_tokens.json');
+const SESSIONS_FILE = path.join(STATE_DIR, 'sessions.json');
 const VAPID_FILE = path.join(STATE_DIR, 'vapid.json');
 const PUSH_SUBS_FILE = path.join(STATE_DIR, 'push_subscriptions.json');
 const YOUTUBE_FEEDS_FILE = path.join(STATE_DIR, 'youtube_feeds.json');
@@ -1481,7 +1482,90 @@ async function startServer() {
   const activeProcesses = new Map<string, ChildProcess>();
   const cancelledJobs = new Set<string>();
   const jobLogSubscribers = new Map<string, Set<(event: string, payload: unknown) => void>>();
-  let currentUserId: string | null = null;
+  // ---- Sign-in sessions ----
+  // Each browser gets its own session cookie. Sessions are saved to disk, so a refresh, a
+  // server restart or an update keeps you signed in, and signing out on one device doesn't
+  // sign out the others. Only a hash of each session token is stored.
+  const SESSION_COOKIE = 'mg_session';
+  const SESSION_DAYS = 90;
+  type SessionRecord = { hash: string; user_id: string; created_at: string; expires_at: number; last_seen: number };
+  let sessionStore: SessionRecord[] = readJson<SessionRecord[]>(SESSIONS_FILE, []).filter(
+    (r) => r && typeof r.hash === 'string' && r.expires_at > Date.now()
+  );
+  const saveSessions = () => writeJson(SESSIONS_FILE, sessionStore);
+  const hashSessionToken = (t: string) => crypto.createHash('sha256').update(t).digest('hex');
+
+  function readSessionCookie(req: express.Request): string {
+    const header = String(req.headers.cookie || '');
+    for (const part of header.split(';')) {
+      const eq = part.indexOf('=');
+      if (eq > 0 && part.slice(0, eq).trim() === SESSION_COOKIE) {
+        return decodeURIComponent(part.slice(eq + 1).trim());
+      }
+    }
+    return '';
+  }
+
+  function sessionCookieAttrs(req: express.Request, maxAgeSec: number): string {
+    const secure = req.secure || String(req.headers['x-forwarded-proto'] || '').startsWith('https');
+    return `Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSec}${secure ? '; Secure' : ''}`;
+  }
+
+  function sessionUserId(req: express.Request): string | null {
+    const cached = (req as any).mgSessionUserId;
+    if (cached !== undefined) return cached;
+    let userId: string | null = null;
+    const token = readSessionCookie(req);
+    if (token) {
+      const hash = hashSessionToken(token);
+      const rec = sessionStore.find((r) => r.hash === hash);
+      if (rec && rec.expires_at > Date.now()) {
+        userId = rec.user_id;
+        // Sliding expiry: using the app keeps you signed in. Saved at most once an hour.
+        if (Date.now() - rec.last_seen > 60 * 60_000) {
+          rec.last_seen = Date.now();
+          rec.expires_at = Date.now() + SESSION_DAYS * 86_400_000;
+          saveSessions();
+        }
+      }
+    }
+    (req as any).mgSessionUserId = userId;
+    return userId;
+  }
+
+  function startSession(req: express.Request, res: express.Response, userId: string) {
+    const old = readSessionCookie(req);
+    if (old) sessionStore = sessionStore.filter((r) => r.hash !== hashSessionToken(old));
+    const token = crypto.randomBytes(32).toString('base64url');
+    const now = Date.now();
+    sessionStore = sessionStore.filter((r) => r.expires_at > now);
+    sessionStore.push({
+      hash: hashSessionToken(token),
+      user_id: userId,
+      created_at: new Date(now).toISOString(),
+      expires_at: now + SESSION_DAYS * 86_400_000,
+      last_seen: now,
+    });
+    saveSessions();
+    res.append('Set-Cookie', `${SESSION_COOKIE}=${token}; ${sessionCookieAttrs(req, SESSION_DAYS * 86_400)}`);
+    (req as any).mgSessionUserId = userId;
+  }
+
+  function endSession(req: express.Request, res: express.Response) {
+    const token = readSessionCookie(req);
+    if (token) {
+      sessionStore = sessionStore.filter((r) => r.hash !== hashSessionToken(token));
+      saveSessions();
+    }
+    res.append('Set-Cookie', `${SESSION_COOKIE}=; ${sessionCookieAttrs(req, 0)}`);
+    (req as any).mgSessionUserId = null;
+  }
+
+  function endUserSessions(userId: string) {
+    const before = sessionStore.length;
+    sessionStore = sessionStore.filter((r) => r.user_id !== userId);
+    if (sessionStore.length !== before) saveSessions();
+  }
   let radioDbPath = '/var/lib/navidrome/navidrome.db';
 
   function broadcastJobEvent(jobId: string, event: string, payload: unknown) {
@@ -1593,10 +1677,11 @@ async function startServer() {
     persistQueue();
   }
 
-  function getActiveUser() {
-    if (!currentUserId) return null;
+  function getActiveUser(req: express.Request) {
+    const userId = sessionUserId(req);
+    if (!userId) return null;
     const users = readJson<any[]>(USERS_FILE, []);
-    return users.find((u) => u.id === currentUserId) || null;
+    return users.find((u) => u.id === userId) || null;
   }
 
   function sanitizeUser(u: any) {
@@ -2197,8 +2282,8 @@ async function startServer() {
   }, 60_000);
 
   // ---- Auth & Account Routes ----
-  app.get('/api/me', (_req, res) => {
-    const user = getActiveUser();
+  app.get('/api/me', (req, res) => {
+    const user = getActiveUser(req);
     if (!user) return res.status(401).json({ error: 'Not signed in' });
     res.json(sanitizeUser(user));
   });
@@ -2220,19 +2305,19 @@ async function startServer() {
         });
       }
     }
-    currentUserId = user.id;
+    startSession(req, res, user.id);
     res.json({ success: true, user: sanitizeUser(user) });
   });
 
-  app.post('/api/auth/logout', (_req, res) => {
-    currentUserId = null;
+  app.post('/api/auth/logout', (req, res) => {
+    endSession(req, res);
     res.json({ success: true });
   });
 
   app.post('/api/me/update', upload.single('avatar'), (req, res) => {
-    if (!currentUserId) return res.status(401).json({ error: 'Not signed in' });
+    if (!sessionUserId(req)) return res.status(401).json({ error: 'Not signed in' });
     const users = readJson<any[]>(USERS_FILE, []);
-    const idx = users.findIndex((u) => u.id === currentUserId);
+    const idx = users.findIndex((u) => u.id === sessionUserId(req));
     if (idx === -1) return res.status(404).json({ error: 'User not found' });
 
     const { display_name, email, theme, new_password } = req.body || {};
@@ -2267,11 +2352,11 @@ async function startServer() {
   });
 
   app.post('/api/theme', (req, res) => {
-    if (!currentUserId) {
+    if (!sessionUserId(req)) {
       return res.status(401).json({ error: 'Not signed in' });
     }
     const users = readJson<any[]>(USERS_FILE, []);
-    const idx = users.findIndex((u) => u.id === currentUserId);
+    const idx = users.findIndex((u) => u.id === sessionUserId(req));
     if (idx !== -1) {
       users[idx].theme_colors = req.body?.colors ?? null;
       if (req.body?.theme === 'light' || req.body?.theme === 'dark') {
@@ -2282,9 +2367,9 @@ async function startServer() {
     res.json({ success: true });
   });
 
-  app.post('/api/me/2fa/setup', (_req, res) => {
+  app.post('/api/me/2fa/setup', (req, res) => {
     const users = readJson<any[]>(USERS_FILE, []);
-    const idx = users.findIndex((u) => u.id === currentUserId);
+    const idx = users.findIndex((u) => u.id === sessionUserId(req));
     if (idx === -1) return res.status(404).json({ error: 'User not found' });
     const secret = crypto.randomBytes(10).toString('hex').toUpperCase();
     users[idx].totp_secret = secret;
@@ -2299,7 +2384,7 @@ async function startServer() {
       return res.status(400).json({ error: 'Enter any 6-digit verification code from your authenticator.' });
     }
     const users = readJson<any[]>(USERS_FILE, []);
-    const idx = users.findIndex((u) => u.id === currentUserId);
+    const idx = users.findIndex((u) => u.id === sessionUserId(req));
     if (idx !== -1) {
       users[idx].totp_enabled = true;
       writeJson(USERS_FILE, users);
@@ -2307,9 +2392,9 @@ async function startServer() {
     res.json({ success: true });
   });
 
-  app.post('/api/me/2fa/disable', (_req, res) => {
+  app.post('/api/me/2fa/disable', (req, res) => {
     const users = readJson<any[]>(USERS_FILE, []);
-    const idx = users.findIndex((u) => u.id === currentUserId);
+    const idx = users.findIndex((u) => u.id === sessionUserId(req));
     if (idx !== -1) {
       users[idx].totp_enabled = false;
       users[idx].totp_secret = '';
@@ -2318,15 +2403,15 @@ async function startServer() {
     res.json({ success: true });
   });
 
-  app.get('/api/users', (_req, res) => {
-    const active = getActiveUser();
+  app.get('/api/users', (req, res) => {
+    const active = getActiveUser(req);
     if (!active) return res.status(401).json({ error: 'Sign in required.' });
     const users = readJson<any[]>(USERS_FILE, []);
     res.json(users.map(sanitizeUser));
   });
 
   app.post('/api/users/add', (req, res) => {
-    const active = getActiveUser();
+    const active = getActiveUser(req);
     if (!active || active.role !== 'admin') {
       return res.status(403).json({ error: 'Administrator privileges required.' });
     }
@@ -2359,17 +2444,18 @@ async function startServer() {
   });
 
   app.post('/api/users/remove', (req, res) => {
-    const active = getActiveUser();
+    const active = getActiveUser(req);
     if (!active || active.role !== 'admin') {
       return res.status(403).json({ error: 'Administrator privileges required.' });
     }
     const { id } = req.body || {};
-    if (id === currentUserId) {
+    if (id === sessionUserId(req)) {
       return res.status(400).json({ error: 'Cannot remove the currently active user.' });
     }
     const users = readJson<any[]>(USERS_FILE, []);
     const filtered = users.filter((u) => u.id !== id);
     writeJson(USERS_FILE, filtered);
+    endUserSessions(id);
     res.json({ success: true });
   });
 
@@ -2378,7 +2464,7 @@ async function startServer() {
     const users = readJson<any[]>(USERS_FILE, []);
     const found = users.find((u) => u.id === id);
     if (!found) return res.status(404).json({ error: 'User not found' });
-    currentUserId = found.id;
+    startSession(req, res, found.id);
     res.json({ success: true, user: sanitizeUser(found) });
   });
 
@@ -2547,7 +2633,7 @@ async function startServer() {
   });
 
   app.get('/api/log/:jobId', (req, res) => {
-    const active = getActiveUser();
+    const active = getActiveUser(req);
     if (!active) return res.status(401).json({ error: 'Sign in required.' });
     const job = queue.get(req.params.jobId);
     if (!job) return res.status(404).json({ error: 'Job not found' });
@@ -2555,7 +2641,7 @@ async function startServer() {
   });
 
   app.get('/api/log/:jobId/stream', (req, res) => {
-    const active = getActiveUser();
+    const active = getActiveUser(req);
     if (!active) return res.status(401).json({ error: 'Sign in required.' });
     const job = queue.get(req.params.jobId);
     if (!job) return res.status(404).json({ error: 'Job not found' });
@@ -2773,7 +2859,7 @@ async function startServer() {
   });
 
   app.post('/api/settings', (req, res) => {
-    const active = getActiveUser();
+    const active = getActiveUser(req);
     if (!active || active.role !== 'admin') {
       return res.status(403).json({ error: 'Administrator privileges required.' });
     }
@@ -2921,8 +3007,8 @@ async function startServer() {
     };
   }
 
-  app.get('/api/settings/cookies/status', (_req, res) => {
-    const active = getActiveUser();
+  app.get('/api/settings/cookies/status', (req, res) => {
+    const active = getActiveUser(req);
     if (!active || active.role !== 'admin') {
       return res.status(403).json({ error: 'Administrator privileges required.' });
     }
@@ -2934,7 +3020,7 @@ async function startServer() {
   });
 
   app.post('/api/settings/cookies', upload.single('file'), (req, res) => {
-    const active = getActiveUser();
+    const active = getActiveUser(req);
     if (!active || active.role !== 'admin') {
       return res.status(403).json({ error: 'Administrator privileges required.' });
     }
@@ -2996,7 +3082,7 @@ async function startServer() {
   });
 
   app.delete('/api/settings/cookies/:kind', (req, res) => {
-    const active = getActiveUser();
+    const active = getActiveUser(req);
     if (!active || active.role !== 'admin') {
       return res.status(403).json({ error: 'Administrator privileges required.' });
     }
@@ -3026,7 +3112,7 @@ async function startServer() {
   });
 
   app.post('/api/webhook/test', async (req, res) => {
-    const active = getActiveUser();
+    const active = getActiveUser(req);
     if (!active) {
       return res.status(401).json({ error: 'Sign in required.' });
     }
@@ -3062,7 +3148,7 @@ async function startServer() {
   app.post('/api/quickstart/admin', (req, res) => {
     const users = readJson<any[]>(USERS_FILE, []);
     const hasAdmin = users.some((u) => u.role === 'admin');
-    const active = getActiveUser();
+    const active = getActiveUser(req);
     if (hasAdmin && (!active || active.role !== 'admin')) {
       return res.status(403).json({
         error: 'Sign in as an existing administrator before creating another admin account.',
@@ -3109,8 +3195,8 @@ async function startServer() {
     };
     const nextUsers = [...users, newAdmin];
     writeJson(USERS_FILE, nextUsers);
-    if (switchSession || !currentUserId) {
-      currentUserId = newAdmin.id;
+    if (switchSession || !sessionUserId(req)) {
+      startSession(req, res, newAdmin.id);
     }
 
     res.status(201).json({
@@ -3121,8 +3207,8 @@ async function startServer() {
     });
   });
 
-  app.post('/api/quickstart/complete', (_req, res) => {
-    const active = getActiveUser();
+  app.post('/api/quickstart/complete', (req, res) => {
+    const active = getActiveUser(req);
     if (!active) {
       return res.status(401).json({ error: 'Sign in required.' });
     }
@@ -3131,8 +3217,8 @@ async function startServer() {
     res.json({ ok: true });
   });
 
-  app.post('/api/queue/cleanup-stale', (_req, res) => {
-    const active = getActiveUser();
+  app.post('/api/queue/cleanup-stale', (req, res) => {
+    const active = getActiveUser(req);
     if (!active || active.role !== 'admin') {
       return res.status(403).json({ error: 'Administrator privileges required.' });
     }
@@ -3140,8 +3226,8 @@ async function startServer() {
     res.json({ ok: true, cleaned });
   });
 
-  app.get('/api/stats', (_req, res) => {
-    const active = getActiveUser();
+  app.get('/api/stats', (req, res) => {
+    const active = getActiveUser(req);
     if (!active) {
       return res.status(401).json({ error: 'Sign in required.' });
     }
@@ -3303,7 +3389,7 @@ async function startServer() {
   // other tools' files in the same folder are left alone. A preview (dry run) unless
   // "apply" is true.
   app.post('/api/reorganize', (req, res) => {
-    const active = getActiveUser();
+    const active = getActiveUser(req);
     if (!active || active.role !== 'admin') {
       return res.status(403).json({ error: 'Administrator privileges required.' });
     }
@@ -3557,7 +3643,7 @@ async function startServer() {
   }, 30 * 60_000);
 
   app.post('/api/deduplicate', (req, res) => {
-    const active = getActiveUser();
+    const active = getActiveUser(req);
     if (!active || active.role !== 'admin') {
       return res.status(403).json({ error: 'Administrator privileges required.' });
     }
@@ -3580,8 +3666,8 @@ async function startServer() {
     res.json({ status: 'done', ...result });
   });
 
-  app.post('/api/deduplicate/run-scheduled', async (_req, res) => {
-    const active = getActiveUser();
+  app.post('/api/deduplicate/run-scheduled', async (req, res) => {
+    const active = getActiveUser(req);
     if (!active || active.role !== 'admin') {
       return res.status(403).json({ error: 'Administrator privileges required.' });
     }
@@ -3944,7 +4030,7 @@ async function startServer() {
     };
     users.push(newUser);
     writeJson(USERS_FILE, users);
-    currentUserId = newUser.id;
+    startSession(req, res, newUser.id);
     res.status(201).json({ success: true, user: sanitizeUser(newUser) });
   });
 
@@ -4061,8 +4147,8 @@ async function startServer() {
     return Array.isArray(raw) ? raw : [];
   }
 
-  app.get('/api/tokens', (_req, res) => {
-    const activeUser = getActiveUser();
+  app.get('/api/tokens', (req, res) => {
+    const activeUser = getActiveUser(req);
     if (!activeUser || activeUser.role !== 'admin') {
       return res.status(403).json({ error: 'Administrator privileges required.' });
     }
@@ -4075,7 +4161,7 @@ async function startServer() {
 
   app.post('/api/tokens', (req, res) => {
     try {
-      const activeUser = getActiveUser();
+      const activeUser = getActiveUser(req);
       if (!activeUser || activeUser.role !== 'admin') {
         return res.status(403).json({ error: 'Administrator privileges required to create API tokens.' });
       }
@@ -4114,7 +4200,7 @@ async function startServer() {
   });
 
   app.post('/api/tokens/:id/revoke', (req, res) => {
-    const activeUser = getActiveUser();
+    const activeUser = getActiveUser(req);
     if (!activeUser || activeUser.role !== 'admin') {
       return res.status(403).json({ error: 'Administrator privileges required.' });
     }
@@ -4128,7 +4214,7 @@ async function startServer() {
   });
 
   app.delete('/api/tokens/:id', (req, res) => {
-    const activeUser = getActiveUser();
+    const activeUser = getActiveUser(req);
     if (!activeUser || activeUser.role !== 'admin') {
       return res.status(403).json({ error: 'Administrator privileges required.' });
     }
@@ -4422,8 +4508,138 @@ async function startServer() {
   });
 
 
+  // ---- Restarts and the Windows service ----
+  // Under the Windows service (deploy/service-windows.ps1) or systemd, exiting is enough:
+  // the supervisor starts the server again. A server started by hand on Windows has
+  // nothing to bring it back, so it starts a detached copy of itself that waits for this
+  // one to exit. Returns false when nothing would restart it.
+  function scheduleRestartAfterExit(): boolean {
+    if (process.env.MEDIAGRABBER_SUPERVISED === '1' || process.env.INVOCATION_ID) return true;
+    if (!IS_WINDOWS || IS_PACKAGED_BINARY) return false;
+    const bat = path.join(APP_ROOT, 'deploy', 'start-windows.bat');
+    if (!fs.existsSync(bat)) return false;
+    const logDir = path.join(APP_ROOT, 'logs');
+    fs.mkdirSync(logDir, { recursive: true });
+    const log = path.join(logDir, `server-${PORT}.log`);
+    const q = (a: string) => (/[\s"&|<>^]/.test(a) ? `"${a.replace(/"/g, '""')}"` : a);
+    const serverArgs = process.argv.slice(2).map(q).join(' ');
+    // ping waits ~5s without needing a console (timeout.exe does).
+    const cmdLine = `ping -n 6 127.0.0.1 >nul & ${q(bat)} ${serverArgs} >> ${q(log)} 2>&1`;
+    try {
+      const child = spawn('cmd.exe', ['/d', '/s', '/c', `"${cmdLine}"`], {
+        cwd: APP_ROOT,
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: true,
+        windowsVerbatimArguments: true,
+      });
+      child.unref();
+      return true;
+    } catch (err) {
+      console.error('Could not schedule a restart:', err);
+      return false;
+    }
+  }
+
+  let isElevatedCache: boolean | null = null;
+  function isElevated(): boolean {
+    if (isElevatedCache !== null) return isElevatedCache;
+    try {
+      // "net session" only works for administrators.
+      execFileSync('net', ['session'], { stdio: 'ignore', windowsHide: true, timeout: 5000 });
+      isElevatedCache = true;
+    } catch {
+      isElevatedCache = false;
+    }
+    return isElevatedCache;
+  }
+
+  const SERVICE_SCRIPT = path.join(APP_ROOT, 'deploy', 'service-windows.ps1');
+  function serviceCommand(action: string): string {
+    let extra = PORT === 3000 ? '' : ` -Port ${PORT}`;
+    const argv = process.argv.slice(2);
+    // Keep extra server arguments (a custom data folder, say) for the service.
+    if (action === 'Install' && argv.some((a, i) => a !== '--port' && argv[i - 1] !== '--port')) {
+      const joined = argv.map((a) => (/\s/.test(a) ? `"${a}"` : a)).join(' ');
+      extra += ` -ServerArgs '${joined.replace(/'/g, "''")}'`;
+    }
+    return `powershell -ExecutionPolicy Bypass -File "${SERVICE_SCRIPT}" -${action}${extra}`;
+  }
+
+  app.get('/api/server/service', async (req, res) => {
+    const active = getActiveUser(req);
+    if (!active || active.role !== 'admin') {
+      return res.status(403).json({ error: 'Administrator privileges required.' });
+    }
+    const supervised = process.env.MEDIAGRABBER_SUPERVISED === '1';
+    if (!IS_WINDOWS || IS_PACKAGED_BINARY || !fs.existsSync(SERVICE_SCRIPT)) {
+      return res.json({ available: false, supervised, platform: process.platform });
+    }
+    let status: any = {};
+    try {
+      const psBin = resolveExecutable('pwsh') || resolveExecutable('powershell') || 'powershell.exe';
+      const { stdout } = await execFileAsync(
+        psBin,
+        ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', SERVICE_SCRIPT, '-Status', '-Json', '-Port', String(PORT)],
+        { cwd: APP_ROOT, timeout: 20000, windowsHide: true }
+      );
+      status = JSON.parse(String(stdout).trim().split(/\r?\n/).pop() || '{}');
+    } catch {
+      // leave status empty; the UI still offers the command
+    }
+    res.json({
+      available: true,
+      supervised,
+      installed: Boolean(status.installed),
+      task_name: status.task_name || (PORT === 3000 ? 'MediaGrabber' : `MediaGrabber-${PORT}`),
+      task_state: status.task_state || '',
+      elevated: isElevated(),
+      install_command: serviceCommand('Install'),
+      uninstall_command: serviceCommand('Uninstall'),
+    });
+  });
+
+  app.post('/api/server/service/install', (req, res) => {
+    const active = getActiveUser(req);
+    if (!active || active.role !== 'admin') {
+      return res.status(403).json({ error: 'Administrator privileges required.' });
+    }
+    if (!IS_WINDOWS || IS_PACKAGED_BINARY || !fs.existsSync(SERVICE_SCRIPT)) {
+      return res.status(400).json({ error: 'The service option is for Windows installs from a git checkout.' });
+    }
+    if (!isElevated()) {
+      return res.status(400).json({
+        error: 'MediaGrabber is not running as administrator, so it cannot install the service itself. Run the command shown on this page.',
+        command: serviceCommand('Install'),
+      });
+    }
+    // The install stops this server and starts the service in its place, so run it
+    // through "start": it must not be a child of this process, or stopping the server
+    // would stop the installer too.
+    const psBin = resolveExecutable('pwsh') || resolveExecutable('powershell') || 'powershell.exe';
+    const q = (a: string) => (/\s/.test(a) ? `"${a}"` : a);
+    const serverArgs = process.argv.slice(2).map(q).join(' ') || `--port ${PORT}`;
+    const logDir = path.join(APP_ROOT, 'logs');
+    fs.mkdirSync(logDir, { recursive: true });
+    const installLog = path.join(logDir, 'service-install.log');
+    const inner = `"${psBin}" -NoProfile -ExecutionPolicy Bypass -File "${SERVICE_SCRIPT}" -Install -Port ${PORT} -ServerArgs "${serverArgs.replace(/"/g, '\\"')}" > "${installLog}" 2>&1`;
+    try {
+      const child = spawn('cmd.exe', ['/d', '/s', '/c', `"start "" /b cmd /d /s /c "${inner}""`], {
+        cwd: APP_ROOT,
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: true,
+        windowsVerbatimArguments: true,
+      });
+      child.unref();
+    } catch (err: any) {
+      return res.status(500).json({ error: err?.message || 'Could not start the installer.' });
+    }
+    res.json({ ok: true, message: 'Installing the service. MediaGrabber restarts and the page reconnects in about 30 seconds.' });
+  });
+
   app.post('/api/version/update', async (req, res) => {
-    const active = getActiveUser();
+    const active = getActiveUser(req);
     if (!active || active.role !== 'admin') {
       return res.status(403).json({ error: 'Administrator privileges required.' });
     }
@@ -4487,11 +4703,14 @@ async function startServer() {
       // while the code claims to be updated.
       await execFileAsync(npmBin, ['run', 'build:server'], { cwd, timeout: 120000, shell: IS_WINDOWS });
 
+      const comesBack = scheduleRestartAfterExit();
       res.json({
         ok: true,
-        message: `Updated to ${targetTag} from ${UPDATE_REPO}. Restarting MediaGrabber service...`,
+        message: comesBack
+          ? `Updated to ${targetTag} from ${UPDATE_REPO}. Restarting; the page reconnects in about 30 seconds.`
+          : `Updated to ${targetTag} from ${UPDATE_REPO}. Restart MediaGrabber to load it.`,
       });
-      setTimeout(() => process.exit(0), 750);
+      if (comesBack) setTimeout(() => process.exit(0), 750);
     } catch (err: any) {
       res.status(500).json({ ok: false, error: err?.message || 'Update failed' });
     }
@@ -4522,7 +4741,7 @@ async function startServer() {
 
   // ---- Signed "Send to Device" File Download (iOS / Cross-Device) ----
   app.post('/api/files/sign', (req, res) => {
-    const active = getActiveUser();
+    const active = getActiveUser(req);
     if (!active) {
       return res.status(401).json({ error: 'Sign in required.' });
     }
@@ -4737,7 +4956,7 @@ async function startServer() {
   }
 
   app.get('/api/feeds/youtube', async (req, res) => {
-    const active = getActiveUser();
+    const active = getActiveUser(req);
     if (!active) {
       return res.status(401).json({ error: 'Sign in required.' });
     }
@@ -4771,7 +4990,7 @@ async function startServer() {
   });
 
   app.post('/api/feeds/youtube/add', async (req, res) => {
-    const active = getActiveUser();
+    const active = getActiveUser(req);
     if (!active) {
       return res.status(401).json({ error: 'Sign in required.' });
     }
@@ -4806,7 +5025,7 @@ async function startServer() {
   });
 
   app.post('/api/feeds/youtube/:channelId/auto', (req, res) => {
-    const active = getActiveUser();
+    const active = getActiveUser(req);
     if (!active) {
       return res.status(401).json({ error: 'Sign in required.' });
     }
@@ -4834,8 +5053,8 @@ async function startServer() {
     res.json({ ok: true, channel: target, channels });
   });
 
-  app.post('/api/feeds/youtube/poll', async (_req, res) => {
-    const active = getActiveUser();
+  app.post('/api/feeds/youtube/poll', async (req, res) => {
+    const active = getActiveUser(req);
     if (!active) {
       return res.status(401).json({ error: 'Sign in required.' });
     }
@@ -4844,7 +5063,7 @@ async function startServer() {
   });
 
   app.delete('/api/feeds/youtube/:channelId', (req, res) => {
-    const active = getActiveUser();
+    const active = getActiveUser(req);
     if (!active) {
       return res.status(401).json({ error: 'Sign in required.' });
     }
@@ -4926,8 +5145,8 @@ async function startServer() {
     return list;
   }
 
-  app.get('/api/libraries', async (_req, res) => {
-    if (!getActiveUser()) return res.status(401).json({ error: 'Sign in required.' });
+  app.get('/api/libraries', async (req, res) => {
+    if (!getActiveUser(req)) return res.status(401).json({ error: 'Sign in required.' });
     const settings = readJson<any>(SETTINGS_FILE, {});
     const cfg = getLibraryConfig(settings);
     const sources = await findSimplifiarrSources();
@@ -4942,7 +5161,7 @@ async function startServer() {
   });
 
   app.post('/api/libraries', (req, res) => {
-    const active = getActiveUser();
+    const active = getActiveUser(req);
     if (!active || active.role !== 'admin') return res.status(403).json({ error: 'Administrator privileges required.' });
 
     // Custom tags (e.g. Simplifiarr custom libraries) come with the drives.
@@ -4993,7 +5212,7 @@ async function startServer() {
   // Reads Simplifiarr's drive profiles and maps them to MediaGrabber drives and tags.
   // Nothing is saved; the page shows the result for review first.
   app.get('/api/libraries/simplifiarr', async (req, res) => {
-    const active = getActiveUser();
+    const active = getActiveUser(req);
     if (!active || active.role !== 'admin') return res.status(403).json({ error: 'Administrator privileges required.' });
     const sources = await findSimplifiarrSources();
     const wanted = String(req.query.source || '').trim();
@@ -5260,7 +5479,7 @@ async function startServer() {
   }
 
   app.get('/api/feeds/spotify', async (req, res) => {
-    if (!getActiveUser()) return res.status(401).json({ error: 'Sign in required.' });
+    if (!getActiveUser(req)) return res.status(401).json({ error: 'Sign in required.' });
     const force = req.query.force === '1';
     const feeds = readJson<SpotifyFeed[]>(SPOTIFY_FEEDS_FILE, []);
     const settings = readJson<any>(SETTINGS_FILE, {});
@@ -5290,7 +5509,7 @@ async function startServer() {
   });
 
   app.post('/api/feeds/spotify/add', async (req, res) => {
-    if (!getActiveUser()) return res.status(401).json({ error: 'Sign in required.' });
+    if (!getActiveUser(req)) return res.status(401).json({ error: 'Sign in required.' });
     const parsed = parseSpotifyUrl(String(req.body?.url || ''));
     if (!parsed) {
       return res.status(400).json({ error: 'Paste a Spotify playlist or artist link (open.spotify.com/playlist/… or /artist/…).' });
@@ -5323,7 +5542,7 @@ async function startServer() {
   });
 
   app.post('/api/feeds/spotify/:kind/:id/auto', (req, res) => {
-    if (!getActiveUser()) return res.status(401).json({ error: 'Sign in required.' });
+    if (!getActiveUser(req)) return res.status(401).json({ error: 'Sign in required.' });
     const feeds = readJson<SpotifyFeed[]>(SPOTIFY_FEEDS_FILE, []);
     const feed = feeds.find((f) => f.id === req.params.id && f.kind === req.params.kind);
     if (!feed) return res.status(404).json({ error: 'Feed not found.' });
@@ -5339,7 +5558,7 @@ async function startServer() {
   });
 
   app.delete('/api/feeds/spotify/:kind/:id', (req, res) => {
-    if (!getActiveUser()) return res.status(401).json({ error: 'Sign in required.' });
+    if (!getActiveUser(req)) return res.status(401).json({ error: 'Sign in required.' });
     const feeds = readJson<SpotifyFeed[]>(SPOTIFY_FEEDS_FILE, []);
     writeJson(
       SPOTIFY_FEEDS_FILE,
@@ -5350,7 +5569,7 @@ async function startServer() {
   });
 
   app.post('/api/feeds/spotify/credentials', (req, res) => {
-    const active = getActiveUser();
+    const active = getActiveUser(req);
     if (!active || active.role !== 'admin') return res.status(403).json({ error: 'Administrator privileges required.' });
     const settings = readJson<any>(SETTINGS_FILE, {});
     settings.spotify_client_id = String(req.body?.client_id || '').trim();
@@ -5361,8 +5580,8 @@ async function startServer() {
   });
 
   // One button / one timer checks every feed.
-  app.post('/api/feeds/poll', async (_req, res) => {
-    if (!getActiveUser()) return res.status(401).json({ error: 'Sign in required.' });
+  app.post('/api/feeds/poll', async (req, res) => {
+    if (!getActiveUser(req)) return res.status(401).json({ error: 'Sign in required.' });
     const yt = await pollYoutubeAutoDownloads();
     const sp = await pollSpotifyFeeds();
     res.json({ ok: true, queued: yt.queuedCount + sp });
@@ -5531,8 +5750,8 @@ async function startServer() {
     }
   }
 
-  app.get('/api/server/dependencies', async (_req, res) => {
-    const active = getActiveUser();
+  app.get('/api/server/dependencies', async (req, res) => {
+    const active = getActiveUser(req);
     if (!active || active.role !== 'admin') {
       return res.status(403).json({ error: 'Administrator privileges required.' });
     }
@@ -5541,7 +5760,7 @@ async function startServer() {
   });
 
   app.post('/api/server/dependencies/update', async (req, res) => {
-    const active = getActiveUser();
+    const active = getActiveUser(req);
     if (!active || active.role !== 'admin') {
       return res.status(403).json({ error: 'Administrator privileges required.' });
     }
@@ -5692,7 +5911,7 @@ async function startServer() {
 
   // ---- v2.1 Source Bundle Export for Linux SSH Deployment ----
   app.get('/api/server/export-bundle', async (req, res) => {
-    const active = getActiveUser();
+    const active = getActiveUser(req);
     if (!active || active.role !== 'admin') {
       return res.status(403).json({ error: 'Administrator privileges required.' });
     }

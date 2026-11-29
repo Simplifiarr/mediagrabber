@@ -38,10 +38,10 @@ Node.js 22, Git, FFmpeg, **Python 3.10 or newer** (spotdl does not run on 3.9), 
 git clone -b mediagrabber https://github.com/Simplifiarr/mediagrabber.git C:\MediaGrabber
 cd C:\MediaGrabber
 Set-ExecutionPolicy -Scope Process Bypass
-.\deploy\install-windows.ps1 -RegisterStartupTask
+.\deploy\install-windows.ps1 -Service
 ```
 
-It installs the tools, builds the app, and (with `-RegisterStartupTask`) starts it at logon on port 3000. Data (accounts, settings, queue) lives in `%LOCALAPPDATA%\MediaGrabber`.
+It installs the tools, builds the app, and (with `-Service`) installs it as a Windows service on port 3000 (see below). Data (accounts, settings, queue) lives in `%LOCALAPPDATA%\MediaGrabber`.
 
 Manual build and start, from the checkout:
 
@@ -53,6 +53,19 @@ npm run build:server
 ```
 
 `--include=dev` matters: the build needs dev tools (esbuild), and `NODE_ENV=production` in `.env` would otherwise drop them.
+
+### Run as a Windows service
+
+Started by hand, MediaGrabber stops when its window closes or the PC restarts, and an update from the app can't bring it back. As a service it starts with Windows (before anyone signs in), runs with no window, and comes back by itself after updates and crashes:
+
+```powershell
+.\deploy\service-windows.ps1 -Install     # asks for admin rights
+.\deploy\service-windows.ps1 -Status
+.\deploy\service-windows.ps1 -Restart
+.\deploy\service-windows.ps1 -Uninstall
+```
+
+It runs as your Windows account (no password stored), so it uses the same tools, settings and library folders as a server started by hand. It can't reach mapped network drives. Output goes to `logs\server-3000.log`. The same option is in **Utilities → Server Manager → Run as a Windows Service**.
 
 ## First run
 
