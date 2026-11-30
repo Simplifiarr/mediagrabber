@@ -37459,8 +37459,10 @@ function youtubeFeedSkipReason(ch, v) {
   if (ch.skip_shorts && v.isShort) return "short";
   const title = String(v.title || "").toLowerCase();
   if (ch.skip_lyric && /\blyrics?\b/.test(title)) return "lyric video";
-  const words = String(ch.skip_words || "").split(",").map((w) => w.trim().toLowerCase()).filter(Boolean);
-  const hit = words.find((w) => title.includes(w));
+  const list = (raw) => String(raw || "").split(",").map((w) => w.trim().toLowerCase()).filter(Boolean);
+  const only = list(ch.only_words);
+  if (only.length > 0 && !only.some((w) => title.includes(w))) return "not a match";
+  const hit = list(ch.skip_words).find((w) => title.includes(w));
   return hit ? `"${hit}"` : "";
 }
 function decodeXmlEntities(raw) {
@@ -40777,6 +40779,7 @@ Workspace: ${WORKSPACE_ROOT}`,
     if (typeof req.body?.skip_shorts === "boolean") target.skip_shorts = req.body.skip_shorts;
     if (typeof req.body?.skip_lyric === "boolean") target.skip_lyric = req.body.skip_lyric;
     if (typeof req.body?.skip_words === "string") target.skip_words = req.body.skip_words.slice(0, 500);
+    if (typeof req.body?.only_words === "string") target.only_words = req.body.only_words.slice(0, 500);
     if (nextEnabled && (!wasEnabled || !target.auto_since)) {
       target.auto_since = (/* @__PURE__ */ new Date()).toISOString();
     }

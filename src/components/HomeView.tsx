@@ -336,31 +336,35 @@ export const HomeView: React.FC<HomeViewProps> = ({ user, onGrab, onNotify }) =>
     const cur = ytMore[ch.channelId] || { videos: [], next: 0, done: false, loading: false };
     if (cur.loading || cur.done) return;
     setYtMore((p) => ({ ...p, [ch.channelId]: { ...cur, loading: true } }));
+    let videos = cur.videos;
+    let next = cur.next;
+    let done = false;
     try {
-      const res = await fetch(`/api/feeds/youtube/${encodeURIComponent(ch.channelId)}/more?offset=${cur.next}`);
-      const d = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        onNotify('error', d.error || 'Could not load older uploads.');
-        setYtMore((p) => ({ ...p, [ch.channelId]: { ...cur, loading: false } }));
-        return;
+      // With narrow filters a page can have no matches: keep paging (up to 10 pages,
+      // 300 uploads) until something matches or the channel runs out.
+      for (let page = 0; page < 10 && !done; page++) {
+        const res = await fetch(`/api/feeds/youtube/${encodeURIComponent(ch.channelId)}/more?offset=${next}`);
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          onNotify('error', d.error || 'Could not load older uploads.');
+          break;
+        }
+        const found: YoutubeFeedVideoWithStatus[] = Array.isArray(d.videos) ? d.videos : [];
+        videos = [...videos, ...found];
+        next = Number(d.next_offset) || next;
+        done = Boolean(d.done);
+        setYtMore((p) => ({ ...p, [ch.channelId]: { videos, next, done, loading: !done } }));
+        if (found.length > 0) break;
       }
-      setYtMore((p) => ({
-        ...p,
-        [ch.channelId]: {
-          videos: [...cur.videos, ...(Array.isArray(d.videos) ? d.videos : [])],
-          next: Number(d.next_offset) || cur.next,
-          done: Boolean(d.done),
-          loading: false,
-        },
-      }));
     } catch {
-      setYtMore((p) => ({ ...p, [ch.channelId]: { ...cur, loading: false } }));
+      // network error: keep what we have
     }
+    setYtMore((p) => ({ ...p, [ch.channelId]: { videos, next, done, loading: false } }));
   };
 
   const setYtFilters = async (
     ch: YoutubeFeedChannel,
-    patch: { skip_shorts?: boolean; skip_lyric?: boolean; skip_words?: string }
+    patch: { skip_shorts?: boolean; skip_lyric?: boolean; skip_words?: string; only_words?: string }
   ) => {
     const tag = tagOf(ch);
     const res = await fetch(`/api/feeds/youtube/${encodeURIComponent(ch.channelId)}/auto`, {
@@ -604,7 +608,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ user, onGrab, onNotify }) =>
             const recent = videosByChannel.get(ch.channelId) || [];
             const seen = new Set(recent.map((v) => v.videoId));
             const vids = [...recent, ...(more?.videos || []).filter((v) => !seen.has(v.videoId))];
-            const filterCount = (ch.skip_shorts ? 1 : 0) + (ch.skip_lyric ? 1 : 0) + (String(ch.skip_words || '').trim() ? 1 : 0);
+            const filterCount = (ch.skip_shorts ? 1 : 0) + (ch.skip_lyric ? 1 : 0) + (String(ch.skip_words || '').trim() ? 1 : 0) + (String(ch.only_words || '').trim() ? 1 : 0);
             const showFilters = filtersOpen === ch.channelId;
             return (
               <article key={`yt-${ch.channelId}`} className="rounded-xl border flex flex-col overflow-hidden" style={card}>
@@ -657,7 +661,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ user, onGrab, onNotify }) =>
                       type="button"
                       onClick={() => setFiltersOpen(showFilters ? null : ch.channelId)}
                       aria-expanded={showFilters}
-                      title="Skip Shorts, lyric videos or titles with certain words"
+                      title="Keep only certain titles, or skip Shorts, lyric videos or titles with certain words"
                       className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-medium whitespace-nowrap"
                       style={{
                         borderColor: filterCount ? 'var(--mg-accent)' : 'var(--mg-border)',
@@ -689,6 +693,24 @@ export const HomeView: React.FC<HomeViewProps> = ({ user, onGrab, onNotify }) =>
                         </label>
                       </div>
                       <label className="flex flex-col gap-1">
+                        <span style={muted}>Only titles containing (comma-separated; empty = everything)</span>
+                        <input
+                          type="text"
+                          defaultValue={ch.only_words || ''}
+                          placeholder="e.g. official music video"
+                          onBlur={(e) => {
+                            if (e.target.value.trim() !== String(ch.only_words || '').trim()) {
+                              void setYtFilters(ch, { only_words: e.target.value.trim() });
+                            }
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+                          }}
+                          className="px-2 py-1 rounded-md border outline-none text-xs"
+                          style={{ backgroundColor: 'var(--mg-bg)', borderColor: 'var(--mg-border)', color: 'var(--mg-text)' }}
+                        />
+                      </label>
+                      <label className="flex flex-col gap-1">
                         <span style={muted}>Skip titles containing (comma-separated)</span>
                         <input
                           type="text"
@@ -707,7 +729,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ user, onGrab, onNotify }) =>
                         />
                       </label>
                       <span className="text-[11px]" style={muted}>
-                        Skipped uploads are hidden here and never auto-grabbed.
+                        Filtered-out uploads are hidden here and never auto-grabbed. Skip wins over Only.
                       </span>
                     </div>
                   )}
@@ -715,7 +737,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ user, onGrab, onNotify }) =>
                 <ul className="flex flex-col divide-y max-h-[28rem] overflow-y-auto" style={{ borderColor: 'var(--mg-border)' }}>
                   {vids.length === 0 && (
                     <li className="px-4 py-3 text-xs" style={muted}>
-                      {loading ? 'Loading uploads…' : 'No recent uploads.'}
+                      {loading ? 'Loading uploads…' : filterCount ? 'No recent uploads match your filters.' : 'No recent uploads.'}
                     </li>
                   )}
                   {vids.map((v) => {
@@ -774,7 +796,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ user, onGrab, onNotify }) =>
                       </li>
                     );
                   })}
-                  {vids.length > 0 && !more?.done && (
+                  {(vids.length > 0 || filterCount > 0) && !loading && !more?.done && (
                     <li className="px-4 py-2.5 flex justify-center" style={{ borderColor: 'var(--mg-border)' }}>
                       <button
                         type="button"

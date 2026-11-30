@@ -244,6 +244,7 @@ export interface YoutubeFeedChannel {
   skip_shorts?: boolean;
   skip_lyric?: boolean;
   skip_words?: string;
+  only_words?: string;
 }
 
 export interface YoutubeFeedVideo {
