@@ -107,6 +107,25 @@ const AutoToggle: React.FC<{ on: boolean; onToggle: () => void; title: string }>
   </button>
 );
 
+interface ChannelFolder {
+  drive: string;
+  path: string;
+  files: number;
+  bytes: number;
+}
+
+interface FolderMove {
+  status: 'running' | 'done' | 'error';
+  to_drive: string;
+  moved: number;
+  duplicates: number;
+  kept: string[];
+  error?: string;
+}
+
+const fmtSize = (bytes: number) =>
+  bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1024 ** 2))} MB`;
+
 interface Libraries {
   tags: LibraryTagInfo[];
   drives: LibraryDrive[];
@@ -203,6 +222,10 @@ export const HomeView: React.FC<HomeViewProps> = ({ user, onGrab, onNotify }) =>
     Record<string, { videos: YoutubeFeedVideoWithStatus[]; next: number; done: boolean; loading: boolean }>
   >({});
   const [filtersOpen, setFiltersOpen] = useState<string | null>(null);
+  // A channel's folders on other drives, found after its drive was changed.
+  const [folderMoves, setFolderMoves] = useState<
+    Record<string, { folders: ChannelFolder[]; to_drive: string; move?: FolderMove | null }>
+  >({});
 
   const load = useCallback(async (force = false) => {
     setLoading(true);
@@ -329,6 +352,64 @@ export const HomeView: React.FC<HomeViewProps> = ({ user, onGrab, onNotify }) =>
     if (res.ok) {
       const d = await res.json();
       if (Array.isArray(d.channels)) setYtChannels(d.channels);
+      // Changed where it saves: offer to bring the channel's existing folder along, so
+      // Jellyfin doesn't show it twice (one show per folder).
+      if (drive !== (ch.drive || '') || tag !== tagOf(ch)) void checkChannelFolders(ch.channelId);
+    }
+  };
+
+  const checkChannelFolders = async (channelId: string) => {
+    try {
+      const res = await fetch(`/api/feeds/youtube/${encodeURIComponent(channelId)}/folders`);
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) return;
+      setFolderMoves((p) => ({
+        ...p,
+        [channelId]: {
+          folders: Array.isArray(d.folders) ? d.folders : [],
+          to_drive: d.to_drive || '',
+          move: d.move || null,
+        },
+      }));
+    } catch {
+      // ignore: the prompt is a convenience
+    }
+  };
+
+  const moveChannelFolders = async (ch: YoutubeFeedChannel) => {
+    const res = await fetch(`/api/feeds/youtube/${encodeURIComponent(ch.channelId)}/move-folders`, { method: 'POST' });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      onNotify('error', d.error || 'Could not move the folder.');
+      return;
+    }
+    setFolderMoves((p) => ({ ...p, [ch.channelId]: { ...(p[ch.channelId] || { folders: [], to_drive: '' }), move: d.move } }));
+    // Poll until the move finishes.
+    for (let i = 0; i < 720; i++) {
+      await new Promise((r) => setTimeout(r, 2500));
+      const r = await fetch(`/api/feeds/youtube/${encodeURIComponent(ch.channelId)}/folders`).catch(() => null);
+      const s = r && r.ok ? await r.json().catch(() => null) : null;
+      if (!s) continue;
+      const mv: FolderMove | null = s.move || null;
+      if (mv && mv.status === 'running') {
+        setFolderMoves((p) => ({ ...p, [ch.channelId]: { folders: s.folders || [], to_drive: s.to_drive || '', move: mv } }));
+        continue;
+      }
+      setFolderMoves((p) => {
+        const next = { ...p };
+        delete next[ch.channelId];
+        return next;
+      });
+      if (mv?.status === 'error') onNotify('error', `Moving ${ch.title}: ${mv.error}`);
+      else if (mv)
+        onNotify(
+          mv.kept.length ? 'error' : 'success',
+          `Moved ${ch.title} to ${mv.to_drive}: ${mv.moved} file${mv.moved === 1 ? '' : 's'} moved` +
+            (mv.duplicates ? `, ${mv.duplicates} duplicate${mv.duplicates === 1 ? '' : 's'} removed` : '') +
+            (mv.kept.length ? `. ${mv.kept.length} file${mv.kept.length === 1 ? ' has' : 's have'} a different copy there and stayed put: ${mv.kept.join(', ')}` : '.') +
+            ' Rescan the library in Jellyfin to merge the show.'
+        );
+      return;
     }
   };
 
@@ -610,6 +691,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ user, onGrab, onNotify }) =>
             const vids = [...recent, ...(more?.videos || []).filter((v) => !seen.has(v.videoId))];
             const filterCount = (ch.skip_shorts ? 1 : 0) + (ch.skip_lyric ? 1 : 0) + (String(ch.skip_words || '').trim() ? 1 : 0) + (String(ch.only_words || '').trim() ? 1 : 0);
             const showFilters = filtersOpen === ch.channelId;
+            const fm = folderMoves[ch.channelId];
             return (
               <article key={`yt-${ch.channelId}`} className="rounded-xl border flex flex-col overflow-hidden" style={card}>
                 <header className="flex flex-col gap-2 px-4 py-3 border-b" style={{ borderColor: 'var(--mg-border)' }}>
@@ -652,6 +734,48 @@ export const HomeView: React.FC<HomeViewProps> = ({ user, onGrab, onNotify }) =>
                       label={ch.title}
                       onChange={(t, d) => void setYtAuto(ch, Boolean(ch.auto_download), t, d)}
                     />
+                    {fm && fm.move?.status === 'running' && (
+                      <span className="w-full order-last text-xs" style={muted}>
+                        Moving to {fm.move.to_drive}… {fm.move.moved} file{fm.move.moved === 1 ? '' : 's'} so far
+                      </span>
+                    )}
+                    {fm && fm.move?.status !== 'running' && fm.folders.length > 0 && (
+                      <div
+                        className="w-full order-last flex flex-col gap-2 rounded-md border px-3 py-2 text-xs"
+                        style={{ borderColor: 'var(--mg-accent)' }}
+                        role="alert"
+                      >
+                        <span>
+                          {ch.title} already has videos on{' '}
+                          {fm.folders.map((f) => `${f.drive} (${f.files} file${f.files === 1 ? '' : 's'}, ${fmtSize(f.bytes)})`).join(' and ')}.
+                          Move {fm.folders.length === 1 ? 'that folder' : 'those folders'} to {fm.to_drive} too? Otherwise Jellyfin shows the channel twice.
+                        </span>
+                        <span className="flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() => void moveChannelFolders(ch)}
+                            className="px-2.5 py-1 rounded-md text-xs font-medium text-white"
+                            style={{ background: 'var(--mg-accent)' }}
+                          >
+                            Move to {fm.to_drive}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setFolderMoves((p) => {
+                                const next = { ...p };
+                                delete next[ch.channelId];
+                                return next;
+                              })
+                            }
+                            className="px-2.5 py-1 rounded-md border text-xs"
+                            style={{ borderColor: 'var(--mg-border)' }}
+                          >
+                            Leave it
+                          </button>
+                        </span>
+                      </div>
+                    )}
                     <AutoToggle
                       on={Boolean(ch.auto_download)}
                       onToggle={() => void setYtAuto(ch, !ch.auto_download, feedTag, feedDrive)}

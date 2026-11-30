@@ -378,6 +378,151 @@ function resolveTagDestination(
   return { dir, drive: drive.name, tag };
 }
 
+// ---- A channel's folders on other drives ----
+// YouTube/TV-style tags keep each channel in one folder (<Channel>\Season <Year>), and
+// Music Videos keep one folder per artist. Jellyfin makes one show per folder, so the
+// same channel in folders on two drives shows up twice. These find a channel's folders
+// on drives other than the one it now saves to, and move them there.
+
+// Same cleanup grab-jellyfin.ps1 uses for folder names (ConvertTo-SafeName).
+function safeFolderName(name: string): string {
+  let clean = String(name || '')
+    .replace(/[<>:"/\\|?*\x00-\x1f]/g, '_')
+    .replace(/^[ .]+|[ .]+$/g, '');
+  if (clean.length > 120) clean = clean.slice(0, 120).replace(/^[ .]+|[ .]+$/g, '');
+  return clean;
+}
+
+type ChannelFolder = { drive: string; path: string; files: number; bytes: number };
+
+function folderSize(dir: string): { files: number; bytes: number } {
+  let files = 0;
+  let bytes = 0;
+  const walk = (d: string) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (e.isFile()) {
+        files++;
+        bytes += fs.statSync(p).size;
+      }
+    }
+  };
+  try {
+    walk(dir);
+  } catch {
+    // unreadable: report what was counted
+  }
+  return { files, bytes };
+}
+
+function findChannelFoldersElsewhere(
+  ch: { channelId: string; title: string },
+  tag: LibraryTag,
+  targetDrive: string,
+  settings?: any
+): ChannelFolder[] {
+  const info = findLibraryTag(tag, settings);
+  if (!info || (info.layout !== 'episode' && info.layout !== 'musicvideo')) return [];
+  const wantName = safeFolderName(ch.title).toLowerCase();
+  const found: ChannelFolder[] = [];
+  const seen = new Set<string>();
+  for (const drive of getLibraryConfig(settings).drives) {
+    if (drive.enabled === false || drive.name === targetDrive) continue;
+    const base = isSafeLibraryBasePath(drive.paths?.[tag]);
+    if (!base || !fs.existsSync(base)) continue;
+    let entries: fs.Dirent[] = [];
+    try {
+      entries = fs.readdirSync(base, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const e of entries) {
+      if (!e.isDirectory()) continue;
+      const dir = path.join(base, e.name);
+      let match = Boolean(wantName) && e.name.toLowerCase() === wantName;
+      if (!match && info.layout === 'episode') {
+        // A renamed channel still has its ID in tvshow.nfo.
+        try {
+          const nfo = fs.readFileSync(path.join(dir, 'tvshow.nfo'), 'utf8');
+          match = nfo.includes(`>${ch.channelId}<`);
+        } catch {
+          // no tvshow.nfo
+        }
+      }
+      const key = dir.toLowerCase();
+      if (match && !seen.has(key)) {
+        seen.add(key);
+        found.push({ drive: drive.name, path: dir, ...folderSize(dir) });
+      }
+    }
+  }
+  return found;
+}
+
+async function moveFileAcrossDrives(from: string, to: string): Promise<void> {
+  try {
+    await fs.promises.rename(from, to);
+  } catch (err: any) {
+    if (err?.code !== 'EXDEV') throw err;
+    await fs.promises.copyFile(from, to, fs.constants.COPYFILE_EXCL);
+    const a = (await fs.promises.stat(from)).size;
+    const b = (await fs.promises.stat(to)).size;
+    if (a !== b) {
+      await fs.promises.unlink(to).catch(() => {});
+      throw new Error(`Copy of ${from} came out the wrong size.`);
+    }
+    await fs.promises.unlink(from);
+  }
+}
+
+// Merges one folder into another. A file that is already at the destination with the
+// same size is a duplicate and is removed from the source; one with a different size is
+// left where it is (reported as kept). Emptied folders are removed.
+async function mergeFolderInto(
+  src: string,
+  dest: string,
+  progress: { moved: number; duplicates: number; kept: string[] }
+): Promise<void> {
+  await fs.promises.mkdir(dest, { recursive: true });
+  for (const e of await fs.promises.readdir(src, { withFileTypes: true })) {
+    const from = path.join(src, e.name);
+    const to = path.join(dest, e.name);
+    if (e.isDirectory()) {
+      await mergeFolderInto(from, to, progress);
+      continue;
+    }
+    if (!e.isFile()) continue;
+    const existing = await fs.promises.stat(to).catch(() => null);
+    if (existing) {
+      const size = (await fs.promises.stat(from)).size;
+      if (existing.size === size || /\.(nfo|jpg|jpeg|png|webp)$/i.test(e.name)) {
+        // Same file, or channel art/metadata the destination already has.
+        await fs.promises.unlink(from);
+        progress.duplicates++;
+      } else {
+        progress.kept.push(from);
+      }
+      continue;
+    }
+    await moveFileAcrossDrives(from, to);
+    progress.moved++;
+  }
+  const left = await fs.promises.readdir(src).catch(() => ['?']);
+  if (left.length === 0) await fs.promises.rmdir(src).catch(() => {});
+}
+
+type FolderMoveState = {
+  status: 'running' | 'done' | 'error';
+  to_drive: string;
+  moved: number;
+  duplicates: number;
+  kept: string[];
+  error?: string;
+  finished_at?: string;
+};
+const folderMoves = new Map<string, FolderMoveState>();
+
 function allLibraryFolders(settings?: any): string[] {
   const out: string[] = [];
   for (const d of getLibraryConfig(settings).drives) {
@@ -5087,6 +5232,87 @@ async function startServer() {
     }
     writeJson(YOUTUBE_FEEDS_FILE, channels);
     res.json({ ok: true, channel: target, channels });
+  });
+
+  // The channel's folders on drives other than the one it saves to now, so the app can
+  // offer to move them (Jellyfin shows a channel split across drives as two shows).
+  app.get('/api/feeds/youtube/:channelId/folders', (req, res) => {
+    const active = getActiveUser(req);
+    if (!active) {
+      return res.status(401).json({ error: 'Sign in required.' });
+    }
+    const channelId = String(req.params.channelId || '').trim();
+    const ch = readJson<YoutubeFeedChannel[]>(YOUTUBE_FEEDS_FILE, []).find((c) => c.channelId === channelId);
+    if (!ch) return res.status(404).json({ error: 'Channel not found in subscriptions.' });
+    const settings = readJson<any>(SETTINGS_FILE, {});
+    const tag = ch.tag || 'youtube';
+    let target: { dir: string; drive: string };
+    try {
+      target = resolveTagDestination(tag, ch.drive, settings);
+    } catch (err: any) {
+      return res.json({ ok: true, folders: [], move: folderMoves.get(channelId) || null, error: err?.message });
+    }
+    res.json({
+      ok: true,
+      to_drive: target.drive,
+      to_dir: target.dir,
+      folders: findChannelFoldersElsewhere(ch, tag, target.drive, settings),
+      move: folderMoves.get(channelId) || null,
+    });
+  });
+
+  // Moves those folders into the drive the channel saves to now, merging with any folder
+  // already there. Runs in the background (large videos across drives take a while).
+  app.post('/api/feeds/youtube/:channelId/move-folders', (req, res) => {
+    const active = getActiveUser(req);
+    if (!active) {
+      return res.status(401).json({ error: 'Sign in required.' });
+    }
+    const channelId = String(req.params.channelId || '').trim();
+    const ch = readJson<YoutubeFeedChannel[]>(YOUTUBE_FEEDS_FILE, []).find((c) => c.channelId === channelId);
+    if (!ch) return res.status(404).json({ error: 'Channel not found in subscriptions.' });
+    if (folderMoves.get(channelId)?.status === 'running') {
+      return res.json({ ok: true, move: folderMoves.get(channelId) });
+    }
+    if (Array.from(queue.values()).some((j) => j.status === 'running')) {
+      return res.status(409).json({ error: 'A download is running. Try again when it finishes.' });
+    }
+    const settings = readJson<any>(SETTINGS_FILE, {});
+    const tag = ch.tag || 'youtube';
+    let target: { dir: string; drive: string };
+    try {
+      target = resolveTagDestination(tag, ch.drive, settings);
+    } catch (err: any) {
+      return res.status(400).json({ error: err?.message || 'No folder to move to.' });
+    }
+    const folders = findChannelFoldersElsewhere(ch, tag, target.drive, settings);
+    if (folders.length === 0) {
+      return res.json({ ok: true, move: null });
+    }
+    const state: FolderMoveState = { status: 'running', to_drive: target.drive, moved: 0, duplicates: 0, kept: [] };
+    folderMoves.set(channelId, state);
+    (async () => {
+      try {
+        for (const f of folders) {
+          // Merge into the folder that already exists for this channel, else make one
+          // named like the source.
+          const existing = findChannelFoldersElsewhere(ch, tag, '', settings).find(
+            (x) => x.drive === target.drive
+          );
+          const dest = existing ? existing.path : path.join(target.dir, path.basename(f.path));
+          await mergeFolderInto(f.path, dest, state);
+        }
+        state.status = 'done';
+      } catch (err: any) {
+        state.status = 'error';
+        state.error = err?.message || String(err);
+      }
+      state.finished_at = new Date().toISOString();
+      console.log(
+        `[mediagrabber] Moved ${ch.title} folders to ${target.drive}: ${state.moved} moved, ${state.duplicates} duplicates removed, ${state.kept.length} kept${state.error ? `, error: ${state.error}` : ''}`
+      );
+    })();
+    res.json({ ok: true, move: state });
   });
 
   // Older uploads for "Show more". The RSS feed only has the latest 15, so this reads the

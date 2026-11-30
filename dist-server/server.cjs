@@ -36752,6 +36752,111 @@ function resolveTagDestination(tag, driveName, settings) {
   }
   return { dir, drive: drive.name, tag };
 }
+function safeFolderName(name) {
+  let clean = String(name || "").replace(/[<>:"/\\|?*\x00-\x1f]/g, "_").replace(/^[ .]+|[ .]+$/g, "");
+  if (clean.length > 120) clean = clean.slice(0, 120).replace(/^[ .]+|[ .]+$/g, "");
+  return clean;
+}
+function folderSize(dir) {
+  let files = 0;
+  let bytes = 0;
+  const walk = (d) => {
+    for (const e of import_fs.default.readdirSync(d, { withFileTypes: true })) {
+      const p = import_path.default.join(d, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (e.isFile()) {
+        files++;
+        bytes += import_fs.default.statSync(p).size;
+      }
+    }
+  };
+  try {
+    walk(dir);
+  } catch {
+  }
+  return { files, bytes };
+}
+function findChannelFoldersElsewhere(ch, tag, targetDrive, settings) {
+  const info = findLibraryTag(tag, settings);
+  if (!info || info.layout !== "episode" && info.layout !== "musicvideo") return [];
+  const wantName = safeFolderName(ch.title).toLowerCase();
+  const found = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const drive of getLibraryConfig(settings).drives) {
+    if (drive.enabled === false || drive.name === targetDrive) continue;
+    const base = isSafeLibraryBasePath(drive.paths?.[tag]);
+    if (!base || !import_fs.default.existsSync(base)) continue;
+    let entries = [];
+    try {
+      entries = import_fs.default.readdirSync(base, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const e of entries) {
+      if (!e.isDirectory()) continue;
+      const dir = import_path.default.join(base, e.name);
+      let match = Boolean(wantName) && e.name.toLowerCase() === wantName;
+      if (!match && info.layout === "episode") {
+        try {
+          const nfo = import_fs.default.readFileSync(import_path.default.join(dir, "tvshow.nfo"), "utf8");
+          match = nfo.includes(`>${ch.channelId}<`);
+        } catch {
+        }
+      }
+      const key = dir.toLowerCase();
+      if (match && !seen.has(key)) {
+        seen.add(key);
+        found.push({ drive: drive.name, path: dir, ...folderSize(dir) });
+      }
+    }
+  }
+  return found;
+}
+async function moveFileAcrossDrives(from, to) {
+  try {
+    await import_fs.default.promises.rename(from, to);
+  } catch (err) {
+    if (err?.code !== "EXDEV") throw err;
+    await import_fs.default.promises.copyFile(from, to, import_fs.default.constants.COPYFILE_EXCL);
+    const a = (await import_fs.default.promises.stat(from)).size;
+    const b = (await import_fs.default.promises.stat(to)).size;
+    if (a !== b) {
+      await import_fs.default.promises.unlink(to).catch(() => {
+      });
+      throw new Error(`Copy of ${from} came out the wrong size.`);
+    }
+    await import_fs.default.promises.unlink(from);
+  }
+}
+async function mergeFolderInto(src, dest, progress) {
+  await import_fs.default.promises.mkdir(dest, { recursive: true });
+  for (const e of await import_fs.default.promises.readdir(src, { withFileTypes: true })) {
+    const from = import_path.default.join(src, e.name);
+    const to = import_path.default.join(dest, e.name);
+    if (e.isDirectory()) {
+      await mergeFolderInto(from, to, progress);
+      continue;
+    }
+    if (!e.isFile()) continue;
+    const existing = await import_fs.default.promises.stat(to).catch(() => null);
+    if (existing) {
+      const size = (await import_fs.default.promises.stat(from)).size;
+      if (existing.size === size || /\.(nfo|jpg|jpeg|png|webp)$/i.test(e.name)) {
+        await import_fs.default.promises.unlink(from);
+        progress.duplicates++;
+      } else {
+        progress.kept.push(from);
+      }
+      continue;
+    }
+    await moveFileAcrossDrives(from, to);
+    progress.moved++;
+  }
+  const left = await import_fs.default.promises.readdir(src).catch(() => ["?"]);
+  if (left.length === 0) await import_fs.default.promises.rmdir(src).catch(() => {
+  });
+}
+var folderMoves = /* @__PURE__ */ new Map();
 function allLibraryFolders(settings) {
   const out = [];
   for (const d of getLibraryConfig(settings).drives) {
@@ -40785,6 +40890,79 @@ Workspace: ${WORKSPACE_ROOT}`,
     }
     writeJson(YOUTUBE_FEEDS_FILE, channels);
     res.json({ ok: true, channel: target, channels });
+  });
+  app.get("/api/feeds/youtube/:channelId/folders", (req, res) => {
+    const active = getActiveUser(req);
+    if (!active) {
+      return res.status(401).json({ error: "Sign in required." });
+    }
+    const channelId = String(req.params.channelId || "").trim();
+    const ch = readJson(YOUTUBE_FEEDS_FILE, []).find((c) => c.channelId === channelId);
+    if (!ch) return res.status(404).json({ error: "Channel not found in subscriptions." });
+    const settings = readJson(SETTINGS_FILE, {});
+    const tag = ch.tag || "youtube";
+    let target;
+    try {
+      target = resolveTagDestination(tag, ch.drive, settings);
+    } catch (err) {
+      return res.json({ ok: true, folders: [], move: folderMoves.get(channelId) || null, error: err?.message });
+    }
+    res.json({
+      ok: true,
+      to_drive: target.drive,
+      to_dir: target.dir,
+      folders: findChannelFoldersElsewhere(ch, tag, target.drive, settings),
+      move: folderMoves.get(channelId) || null
+    });
+  });
+  app.post("/api/feeds/youtube/:channelId/move-folders", (req, res) => {
+    const active = getActiveUser(req);
+    if (!active) {
+      return res.status(401).json({ error: "Sign in required." });
+    }
+    const channelId = String(req.params.channelId || "").trim();
+    const ch = readJson(YOUTUBE_FEEDS_FILE, []).find((c) => c.channelId === channelId);
+    if (!ch) return res.status(404).json({ error: "Channel not found in subscriptions." });
+    if (folderMoves.get(channelId)?.status === "running") {
+      return res.json({ ok: true, move: folderMoves.get(channelId) });
+    }
+    if (Array.from(queue.values()).some((j) => j.status === "running")) {
+      return res.status(409).json({ error: "A download is running. Try again when it finishes." });
+    }
+    const settings = readJson(SETTINGS_FILE, {});
+    const tag = ch.tag || "youtube";
+    let target;
+    try {
+      target = resolveTagDestination(tag, ch.drive, settings);
+    } catch (err) {
+      return res.status(400).json({ error: err?.message || "No folder to move to." });
+    }
+    const folders = findChannelFoldersElsewhere(ch, tag, target.drive, settings);
+    if (folders.length === 0) {
+      return res.json({ ok: true, move: null });
+    }
+    const state = { status: "running", to_drive: target.drive, moved: 0, duplicates: 0, kept: [] };
+    folderMoves.set(channelId, state);
+    (async () => {
+      try {
+        for (const f of folders) {
+          const existing = findChannelFoldersElsewhere(ch, tag, "", settings).find(
+            (x) => x.drive === target.drive
+          );
+          const dest = existing ? existing.path : import_path.default.join(target.dir, import_path.default.basename(f.path));
+          await mergeFolderInto(f.path, dest, state);
+        }
+        state.status = "done";
+      } catch (err) {
+        state.status = "error";
+        state.error = err?.message || String(err);
+      }
+      state.finished_at = (/* @__PURE__ */ new Date()).toISOString();
+      console.log(
+        `[mediagrabber] Moved ${ch.title} folders to ${target.drive}: ${state.moved} moved, ${state.duplicates} duplicates removed, ${state.kept.length} kept${state.error ? `, error: ${state.error}` : ""}`
+      );
+    })();
+    res.json({ ok: true, move: state });
   });
   app.get("/api/feeds/youtube/:channelId/more", async (req, res) => {
     const active = getActiveUser(req);
