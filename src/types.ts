@@ -241,6 +241,9 @@ export interface YoutubeFeedChannel {
   drive?: string;
   auto_since?: string;
   last_checked_at?: string;
+  skip_shorts?: boolean;
+  skip_lyric?: boolean;
+  skip_words?: string;
 }
 
 export interface YoutubeFeedVideo {
@@ -251,6 +254,7 @@ export interface YoutubeFeedVideo {
   url: string;
   thumbnail: string;
   published: string;
+  isShort?: boolean;
 }
 
 export interface YoutubeFeedVideoWithStatus extends YoutubeFeedVideo {

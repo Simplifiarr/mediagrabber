@@ -37454,6 +37454,15 @@ function verifyDownloadToken(resolvedPath, expMs, sig) {
   if (a.length !== b.length) return false;
   return import_crypto.default.timingSafeEqual(a, b);
 }
+function youtubeFeedSkipReason(ch, v) {
+  if (!ch) return "";
+  if (ch.skip_shorts && v.isShort) return "short";
+  const title = String(v.title || "").toLowerCase();
+  if (ch.skip_lyric && /\blyrics?\b/.test(title)) return "lyric video";
+  const words = String(ch.skip_words || "").split(",").map((w) => w.trim().toLowerCase()).filter(Boolean);
+  const hit = words.find((w) => title.includes(w));
+  return hit ? `"${hit}"` : "";
+}
 function decodeXmlEntities(raw) {
   return raw.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&#x27;/gi, "'");
 }
@@ -37462,7 +37471,7 @@ function parseYoutubeAtomFeed(xml, fallbackChannelId) {
   const channelTitle = topTitleMatch ? decodeXmlEntities(topTitleMatch[1].trim()) : fallbackChannelId;
   const entries = xml.match(/<entry>[\s\S]*?<\/entry>/gi) || [];
   const videos = [];
-  for (const entry of entries.slice(0, 8)) {
+  for (const entry of entries) {
     const vidMatch = entry.match(/<yt:videoId>([^<]+)<\/yt:videoId>/i);
     const titleMatch = entry.match(/<title>([\s\S]*?)<\/title>/i);
     const pubMatch = entry.match(/<published>([^<]+)<\/published>/i);
@@ -37475,7 +37484,8 @@ function parseYoutubeAtomFeed(xml, fallbackChannelId) {
       title: titleMatch ? decodeXmlEntities(titleMatch[1].trim()) : `YouTube Video ${videoId}`,
       url: `https://www.youtube.com/watch?v=${videoId}`,
       published: pubMatch ? pubMatch[1].trim() : (/* @__PURE__ */ new Date()).toISOString(),
-      thumbnail: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`
+      thumbnail: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+      isShort: /<link[^>]+href="[^"]*\/shorts\//i.test(entry)
     });
   }
   return { channelTitle, videos };
@@ -40632,6 +40642,9 @@ Workspace: ${WORKSPACE_ROOT}`,
             if (sinceMs > 0 && Number.isFinite(pubMs) && pubMs <= sinceMs) {
               continue;
             }
+            if (youtubeFeedSkipReason(ch, vid)) {
+              continue;
+            }
             if (isVideoAlreadySeenOrQueued(vid.videoId, vid.url)) {
               continue;
             }
@@ -40688,7 +40701,8 @@ Workspace: ${WORKSPACE_ROOT}`,
     const force = req.query.force === "1";
     const channels = readJson(YOUTUBE_FEEDS_FILE, []);
     const now = Date.now();
-    const withDownloadedFlag = (list) => list.map((v) => ({ ...v, downloaded: isVideoAlreadySeenOrQueued(v.videoId, v.url) }));
+    const byId = new Map(channels.map((c) => [c.channelId, c]));
+    const withDownloadedFlag = (list) => list.filter((v) => !youtubeFeedSkipReason(byId.get(v.channelId), v)).map((v) => ({ ...v, downloaded: isVideoAlreadySeenOrQueued(v.videoId, v.url) }));
     if (!force && ytFeedCache.videos.length > 0 && now - ytFeedCache.ts < 3e5) {
       return res.json({ channels, videos: withDownloadedFlag(ytFeedCache.videos) });
     }
@@ -40760,11 +40774,74 @@ Workspace: ${WORKSPACE_ROOT}`,
       target.auto_mode = libraryTagMode(req.body.tag);
     }
     if (typeof req.body?.drive === "string") target.drive = req.body.drive.trim() || void 0;
+    if (typeof req.body?.skip_shorts === "boolean") target.skip_shorts = req.body.skip_shorts;
+    if (typeof req.body?.skip_lyric === "boolean") target.skip_lyric = req.body.skip_lyric;
+    if (typeof req.body?.skip_words === "string") target.skip_words = req.body.skip_words.slice(0, 500);
     if (nextEnabled && (!wasEnabled || !target.auto_since)) {
       target.auto_since = (/* @__PURE__ */ new Date()).toISOString();
     }
     writeJson(YOUTUBE_FEEDS_FILE, channels);
     res.json({ ok: true, channel: target, channels });
+  });
+  app.get("/api/feeds/youtube/:channelId/more", async (req, res) => {
+    const active = getActiveUser(req);
+    if (!active) {
+      return res.status(401).json({ error: "Sign in required." });
+    }
+    const channelId = String(req.params.channelId || "").trim();
+    if (!/^UC[a-zA-Z0-9_-]{20,}$/.test(channelId)) {
+      return res.status(400).json({ error: "Invalid channel ID." });
+    }
+    const ch = readJson(YOUTUBE_FEEDS_FILE, []).find((c) => c.channelId === channelId);
+    if (!ch) return res.status(404).json({ error: "Channel not found in subscriptions." });
+    const offset = Math.max(0, Math.min(5e3, Number(req.query.offset) || 0));
+    const pageSize = 30;
+    const ytdlpBin = resolveExecutable("yt-dlp");
+    if (!ytdlpBin) return res.status(500).json({ error: "yt-dlp is not installed." });
+    try {
+      const { stdout } = await execFileAsync(
+        ytdlpBin,
+        [
+          "--flat-playlist",
+          "--dump-single-json",
+          "--no-warnings",
+          // Flat listings have no dates; this fills in YouTube's "3 weeks ago"-style ones.
+          "--extractor-args",
+          "youtubetab:approximate_date",
+          "--playlist-items",
+          `${offset + 1}:${offset + pageSize}`,
+          `https://www.youtube.com/channel/${channelId}/videos`
+        ],
+        { env: buildToolEnv(), timeout: 6e4, maxBuffer: 32 * 1024 * 1024, windowsHide: true }
+      );
+      const data = JSON.parse(String(stdout));
+      const entries = Array.isArray(data?.entries) ? data.entries : [];
+      const videos = entries.filter((e) => e && /^[a-zA-Z0-9_-]{6,}$/.test(String(e.id || ""))).map((e) => {
+        const ts = Number(e.timestamp || e.release_timestamp || 0);
+        const ud = String(e.upload_date || "");
+        const published = ts ? new Date(ts * 1e3).toISOString() : /^\d{8}$/.test(ud) ? `${ud.slice(0, 4)}-${ud.slice(4, 6)}-${ud.slice(6, 8)}T00:00:00Z` : "";
+        return {
+          videoId: String(e.id),
+          channelId,
+          channelTitle: ch.title,
+          title: String(e.title || `YouTube Video ${e.id}`),
+          url: `https://www.youtube.com/watch?v=${e.id}`,
+          published,
+          thumbnail: `https://i.ytimg.com/vi/${e.id}/hqdefault.jpg`,
+          isShort: false
+        };
+      });
+      const kept = videos.filter((v) => !youtubeFeedSkipReason(ch, v)).map((v) => ({ ...v, downloaded: isVideoAlreadySeenOrQueued(v.videoId, v.url) }));
+      res.json({
+        videos: kept,
+        skipped: videos.length - kept.length,
+        next_offset: offset + entries.length,
+        done: entries.length < pageSize
+      });
+    } catch (err) {
+      const msg = String(err?.stderr || err?.message || "").split(/\r?\n/).find((l) => /ERROR/.test(l));
+      res.status(502).json({ error: msg || "Could not load older uploads from YouTube." });
+    }
   });
   app.post("/api/feeds/youtube/poll", async (req, res) => {
     const active = getActiveUser(req);
@@ -41128,7 +41205,7 @@ Workspace: ${WORKSPACE_ROOT}`,
           const items = f.kind === "playlist" ? [...data.items].reverse() : data.items;
           return {
             feed: publicSpotifyFeed(f),
-            items: items.slice(0, 12).map((it) => ({
+            items: items.slice(0, 200).map((it) => ({
               ...it,
               downloaded: isVideoAlreadySeenOrQueued(it.id, it.url)
             })),

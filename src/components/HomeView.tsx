@@ -3,6 +3,7 @@ import {
   Check,
   Download,
   Film,
+  Filter,
   KeyRound,
   Link2,
   Music,
@@ -197,6 +198,11 @@ export const HomeView: React.FC<HomeViewProps> = ({ user, onGrab, onNotify }) =>
   const [keysOpen, setKeysOpen] = useState(false);
   const [clientId, setClientId] = useState('');
   const [clientSecret, setClientSecret] = useState('');
+  // Older uploads loaded with "Show more", per channel.
+  const [ytMore, setYtMore] = useState<
+    Record<string, { videos: YoutubeFeedVideoWithStatus[]; next: number; done: boolean; loading: boolean }>
+  >({});
+  const [filtersOpen, setFiltersOpen] = useState<string | null>(null);
 
   const load = useCallback(async (force = false) => {
     setLoading(true);
@@ -324,6 +330,55 @@ export const HomeView: React.FC<HomeViewProps> = ({ user, onGrab, onNotify }) =>
       const d = await res.json();
       if (Array.isArray(d.channels)) setYtChannels(d.channels);
     }
+  };
+
+  const loadMoreYt = async (ch: YoutubeFeedChannel) => {
+    const cur = ytMore[ch.channelId] || { videos: [], next: 0, done: false, loading: false };
+    if (cur.loading || cur.done) return;
+    setYtMore((p) => ({ ...p, [ch.channelId]: { ...cur, loading: true } }));
+    try {
+      const res = await fetch(`/api/feeds/youtube/${encodeURIComponent(ch.channelId)}/more?offset=${cur.next}`);
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        onNotify('error', d.error || 'Could not load older uploads.');
+        setYtMore((p) => ({ ...p, [ch.channelId]: { ...cur, loading: false } }));
+        return;
+      }
+      setYtMore((p) => ({
+        ...p,
+        [ch.channelId]: {
+          videos: [...cur.videos, ...(Array.isArray(d.videos) ? d.videos : [])],
+          next: Number(d.next_offset) || cur.next,
+          done: Boolean(d.done),
+          loading: false,
+        },
+      }));
+    } catch {
+      setYtMore((p) => ({ ...p, [ch.channelId]: { ...cur, loading: false } }));
+    }
+  };
+
+  const setYtFilters = async (
+    ch: YoutubeFeedChannel,
+    patch: { skip_shorts?: boolean; skip_lyric?: boolean; skip_words?: string }
+  ) => {
+    const tag = tagOf(ch);
+    const res = await fetch(`/api/feeds/youtube/${encodeURIComponent(ch.channelId)}/auto`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ auto_download: Boolean(ch.auto_download), auto_mode: modeOf(libs, tag), tag, drive: ch.drive || '', ...patch }),
+    });
+    if (!res.ok) {
+      onNotify('error', 'Could not save the filter.');
+      return;
+    }
+    // Filters change which uploads show: start the list over.
+    setYtMore((p) => {
+      const next = { ...p };
+      delete next[ch.channelId];
+      return next;
+    });
+    await load(true);
   };
 
   const removeYt = async (ch: YoutubeFeedChannel) => {
@@ -545,7 +600,12 @@ export const HomeView: React.FC<HomeViewProps> = ({ user, onGrab, onNotify }) =>
           {ytChannels.map((ch) => {
             const feedTag = tagOf(ch);
             const feedDrive = ch.drive || '';
-            const vids = (videosByChannel.get(ch.channelId) || []).slice(0, 6);
+            const more = ytMore[ch.channelId];
+            const recent = videosByChannel.get(ch.channelId) || [];
+            const seen = new Set(recent.map((v) => v.videoId));
+            const vids = [...recent, ...(more?.videos || []).filter((v) => !seen.has(v.videoId))];
+            const filterCount = (ch.skip_shorts ? 1 : 0) + (ch.skip_lyric ? 1 : 0) + (String(ch.skip_words || '').trim() ? 1 : 0);
+            const showFilters = filtersOpen === ch.channelId;
             return (
               <article key={`yt-${ch.channelId}`} className="rounded-xl border flex flex-col overflow-hidden" style={card}>
                 <header className="flex flex-col gap-2 px-4 py-3 border-b" style={{ borderColor: 'var(--mg-border)' }}>
@@ -593,9 +653,66 @@ export const HomeView: React.FC<HomeViewProps> = ({ user, onGrab, onNotify }) =>
                       onToggle={() => void setYtAuto(ch, !ch.auto_download, feedTag, feedDrive)}
                       title="Download new uploads automatically"
                     />
+                    <button
+                      type="button"
+                      onClick={() => setFiltersOpen(showFilters ? null : ch.channelId)}
+                      aria-expanded={showFilters}
+                      title="Skip Shorts, lyric videos or titles with certain words"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-medium whitespace-nowrap"
+                      style={{
+                        borderColor: filterCount ? 'var(--mg-accent)' : 'var(--mg-border)',
+                        color: filterCount ? 'var(--mg-accent)' : 'var(--mg-muted)',
+                      }}
+                    >
+                      <Filter className="w-3 h-3" />
+                      {filterCount ? `Filters (${filterCount})` : 'Filters'}
+                    </button>
                   </div>
+                  {showFilters && (
+                    <div className="flex flex-col gap-2 pt-1 text-xs">
+                      <div className="flex flex-wrap gap-x-4 gap-y-1">
+                        <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(ch.skip_shorts)}
+                            onChange={(e) => void setYtFilters(ch, { skip_shorts: e.target.checked })}
+                          />
+                          Skip Shorts
+                        </label>
+                        <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(ch.skip_lyric)}
+                            onChange={(e) => void setYtFilters(ch, { skip_lyric: e.target.checked })}
+                          />
+                          Skip lyric videos
+                        </label>
+                      </div>
+                      <label className="flex flex-col gap-1">
+                        <span style={muted}>Skip titles containing (comma-separated)</span>
+                        <input
+                          type="text"
+                          defaultValue={ch.skip_words || ''}
+                          placeholder="e.g. visualizer, live, teaser"
+                          onBlur={(e) => {
+                            if (e.target.value.trim() !== String(ch.skip_words || '').trim()) {
+                              void setYtFilters(ch, { skip_words: e.target.value.trim() });
+                            }
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+                          }}
+                          className="px-2 py-1 rounded-md border outline-none text-xs"
+                          style={{ backgroundColor: 'var(--mg-bg)', borderColor: 'var(--mg-border)', color: 'var(--mg-text)' }}
+                        />
+                      </label>
+                      <span className="text-[11px]" style={muted}>
+                        Skipped uploads are hidden here and never auto-grabbed.
+                      </span>
+                    </div>
+                  )}
                 </header>
-                <ul className="flex flex-col divide-y" style={{ borderColor: 'var(--mg-border)' }}>
+                <ul className="flex flex-col divide-y max-h-[28rem] overflow-y-auto" style={{ borderColor: 'var(--mg-border)' }}>
                   {vids.length === 0 && (
                     <li className="px-4 py-3 text-xs" style={muted}>
                       {loading ? 'Loading uploads…' : 'No recent uploads.'}
@@ -617,7 +734,8 @@ export const HomeView: React.FC<HomeViewProps> = ({ user, onGrab, onNotify }) =>
                             {v.title}
                           </a>
                           <div className="text-[11px] mt-0.5" style={muted}>
-                            {timeAgo(v.published)}
+                            {v.published ? timeAgo(v.published) : 'Older upload'}
+                            {v.isShort ? ' · Short' : ''}
                           </div>
                         </div>
                         {v.downloaded ? (
@@ -628,8 +746,22 @@ export const HomeView: React.FC<HomeViewProps> = ({ user, onGrab, onNotify }) =>
                             disabled={busyItem === key}
                             onClick={() =>
                               void grabItem(key, v.url, feedTag, feedDrive, () =>
-                                setYtVideos((prev) => prev.map((x) => (x.videoId === v.videoId ? { ...x, downloaded: true } : x)))
-                              )
+                                {
+                                setYtVideos((prev) => prev.map((x) => (x.videoId === v.videoId ? { ...x, downloaded: true } : x)));
+                                setYtMore((p) =>
+                                  p[ch.channelId]
+                                    ? {
+                                        ...p,
+                                        [ch.channelId]: {
+                                          ...p[ch.channelId],
+                                          videos: p[ch.channelId].videos.map((x) =>
+                                            x.videoId === v.videoId ? { ...x, downloaded: true } : x
+                                          ),
+                                        },
+                                      }
+                                    : p
+                                );
+                              })
                             }
                             title={`Download to ${libs.tags.find((t) => t.id === feedTag)?.label || feedTag}`}
                             aria-label={`Download ${v.title}`}
@@ -642,6 +774,25 @@ export const HomeView: React.FC<HomeViewProps> = ({ user, onGrab, onNotify }) =>
                       </li>
                     );
                   })}
+                  {vids.length > 0 && !more?.done && (
+                    <li className="px-4 py-2.5 flex justify-center" style={{ borderColor: 'var(--mg-border)' }}>
+                      <button
+                        type="button"
+                        disabled={more?.loading}
+                        onClick={() => void loadMoreYt(ch)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md border text-xs font-medium disabled:opacity-50"
+                        style={{ borderColor: 'var(--mg-border)', color: 'var(--mg-text)' }}
+                      >
+                        <RefreshCw className={`w-3 h-3 ${more?.loading ? 'animate-spin' : ''}`} />
+                        {more?.loading ? 'Loading older uploads…' : 'Show more'}
+                      </button>
+                    </li>
+                  )}
+                  {more?.done && (
+                    <li className="px-4 py-2.5 text-center text-[11px]" style={{ ...muted, borderColor: 'var(--mg-border)' }}>
+                      That's every upload on the channel's Videos tab.
+                    </li>
+                  )}
                 </ul>
               </article>
             );
@@ -702,7 +853,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ user, onGrab, onNotify }) =>
                   />
                 </div>
               </header>
-              <ul className="flex flex-col divide-y" style={{ borderColor: 'var(--mg-border)' }}>
+              <ul className="flex flex-col divide-y max-h-[28rem] overflow-y-auto" style={{ borderColor: 'var(--mg-border)' }}>
                 {(error || feed.last_error) && (
                   <li className="px-4 py-3 text-xs text-red-400">{error || feed.last_error}</li>
                 )}
@@ -711,7 +862,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ user, onGrab, onNotify }) =>
                     {loading ? 'Loading…' : 'Nothing here yet.'}
                   </li>
                 )}
-                {items.slice(0, 6).map((it: SpotifyFeedItem) => {
+                {items.map((it: SpotifyFeedItem) => {
                   const key = `sp-${it.id}`;
                   return (
                     <li key={key} className="flex items-center gap-3 px-4 py-2.5" style={{ borderColor: 'var(--mg-border)' }}>
