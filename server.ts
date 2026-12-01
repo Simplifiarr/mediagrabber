@@ -523,6 +523,102 @@ type FolderMoveState = {
 };
 const folderMoves = new Map<string, FolderMoveState>();
 
+// ---- Rolling deletion ----
+// A feed can keep only its newest N videos: older ones (and their .nfo, thumbnail,
+// .info.json and subtitles) are deleted from the channel's folders on every drive.
+// Videos are dated by the <aired> date MediaGrabber writes in their .nfo, else by the
+// file's modified time.
+
+const ROLLING_VIDEO_EXT = /\.(mp4|mkv|webm|m4v|mov|avi)$/i;
+
+type RollingVideo = { path: string; date: number; dateText: string };
+
+function channelVideos(ch: { channelId: string; title: string; tag?: string }, settings?: any): RollingVideo[] {
+  const tag = ch.tag || 'youtube';
+  const videos: RollingVideo[] = [];
+  const walk = (dir: string) => {
+    let entries: fs.Dirent[] = [];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) {
+        walk(p);
+        continue;
+      }
+      if (!e.isFile() || !ROLLING_VIDEO_EXT.test(e.name)) continue;
+      let date = NaN;
+      try {
+        const nfo = fs.readFileSync(p.replace(ROLLING_VIDEO_EXT, '.nfo'), 'utf8');
+        const m = nfo.match(/<(aired|premiered)>(\d{4}-\d{2}-\d{2})<\//);
+        if (m) date = Date.parse(`${m[2]}T00:00:00Z`);
+      } catch {
+        // no .nfo
+      }
+      let mtime = 0;
+      try {
+        mtime = fs.statSync(p).mtimeMs;
+      } catch {
+        continue;
+      }
+      // Same-day uploads: the newer download sorts first.
+      const key = Number.isFinite(date) ? date + (mtime % 86_400_000) / 1000 : mtime;
+      videos.push({ path: p, date: key, dateText: new Date(Number.isFinite(date) ? date : mtime).toISOString().slice(0, 10) });
+    }
+  };
+  for (const f of findChannelFoldersElsewhere(ch, tag, '', settings)) walk(f.path);
+  return videos.sort((a, b) => b.date - a.date);
+}
+
+function rollingDeletePlan(ch: { channelId: string; title: string; tag?: string }, keep: number, settings?: any) {
+  const all = channelVideos(ch, settings);
+  return { total: all.length, remove: keep >= 1 ? all.slice(keep) : [] };
+}
+
+function escapeRegex(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+// Deletes the videos past the newest `keep`, with their side files. Returns the folders
+// that changed (for a media-server refresh) and how many videos were deleted.
+function applyRollingDeletion(
+  ch: { channelId: string; title: string; tag?: string },
+  keep: number,
+  settings?: any
+): { deleted: number; dirs: string[] } {
+  const { remove } = rollingDeletePlan(ch, keep, settings);
+  const dirs = new Set<string>();
+  let deleted = 0;
+  for (const v of remove) {
+    const dir = path.dirname(v.path);
+    const base = path.basename(v.path).replace(ROLLING_VIDEO_EXT, '');
+    const side = new RegExp(
+      `^${escapeRegex(base)}(${ROLLING_VIDEO_EXT.source.slice(0, -1)}|\\.(nfo|info\\.json|description|jpg|jpeg|png|webp)|-thumb\\.(jpg|jpeg|png|webp)|\\.[A-Za-z]{2,3}(-[A-Za-z0-9]+)?\\.(srt|vtt|ass))$`,
+      'i'
+    );
+    try {
+      for (const name of fs.readdirSync(dir)) {
+        if (side.test(name)) fs.unlinkSync(path.join(dir, name));
+      }
+      deleted++;
+      dirs.add(dir);
+      console.log(`[rolling] ${ch.title}: deleted ${v.path} (${v.dateText}), keeping newest ${keep}`);
+    } catch (err: any) {
+      console.warn(`[rolling] ${ch.title}: could not delete ${v.path}: ${err?.message || err}`);
+    }
+    // An emptied Season folder goes too.
+    try {
+      if (fs.readdirSync(dir).length === 0 && /^Season \d+$/i.test(path.basename(dir))) fs.rmdirSync(dir);
+    } catch {
+      // keep it
+    }
+  }
+  return { deleted, dirs: Array.from(dirs) };
+}
+
 function allLibraryFolders(settings?: any): string[] {
   const out: string[] = [];
   for (const d of getLibraryConfig(settings).drives) {
@@ -1385,6 +1481,8 @@ interface YoutubeFeedChannel {
   skip_words?: string;
   // Comma-separated; when set, only titles containing at least one of them are kept.
   only_words?: string;
+  // Rolling deletion: keep only the newest N downloaded videos (unset = keep all).
+  keep_latest?: number;
 }
 
 interface YoutubeFeedVideo {
@@ -2175,6 +2273,7 @@ async function startServer() {
       if (job.file || exitCode === 0) {
         job.status = 'done';
         job.progress = 100;
+        setTimeout(() => runRollingDeletions(), 5000);
         if (detectedEngine === 'SPOTIFY') {
           appendArchiveEntry('spotify', job.url);
         } else if (detectedEngine === 'GALLERY') {
@@ -2317,6 +2416,7 @@ async function startServer() {
       if (job.file || exitCode === 0) {
         job.status = 'done';
         job.progress = 100;
+        setTimeout(() => runRollingDeletions(), 5000);
         if (job.file) void triggerMediaRefresh(path.dirname(job.file), settings);
         const history = readJson<any[]>(HISTORY_FILE, []);
         history.unshift({
@@ -5079,6 +5179,18 @@ async function startServer() {
   }
 
   let autoPollRunning = false;
+  function runRollingDeletions() {
+    const settings = readJson<any>(SETTINGS_FILE, {});
+    for (const ch of readJson<YoutubeFeedChannel[]>(YOUTUBE_FEEDS_FILE, [])) {
+      if (!ch.keep_latest || ch.keep_latest < 1) continue;
+      try {
+        const r = applyRollingDeletion(ch, ch.keep_latest, settings);
+        for (const d of r.dirs) void triggerMediaRefresh(d, settings);
+      } catch (err: any) {
+        console.warn(`[rolling] ${ch.title}: ${err?.message || err}`);
+      }
+    }
+  }
   async function pollYoutubeAutoDownloads(): Promise<{
     checked: number;
     queuedCount: number;
@@ -5155,6 +5267,7 @@ async function startServer() {
           url: '/',
         });
       }
+      runRollingDeletions();
       return { checked, queuedCount, channels };
     } finally {
       autoPollRunning = false;
@@ -5258,12 +5371,44 @@ async function startServer() {
     if (typeof req.body?.skip_lyric === 'boolean') target.skip_lyric = req.body.skip_lyric;
     if (typeof req.body?.skip_words === 'string') target.skip_words = req.body.skip_words.slice(0, 500);
     if (typeof req.body?.only_words === 'string') target.only_words = req.body.only_words.slice(0, 500);
+    let pruneNow = false;
+    if (req.body?.keep_latest !== undefined) {
+      const n = Math.floor(Number(req.body.keep_latest));
+      const next = Number.isFinite(n) && n >= 1 ? Math.min(n, 10000) : undefined;
+      pruneNow = Boolean(next) && next !== target.keep_latest;
+      target.keep_latest = next;
+    }
     if (nextEnabled && (!wasEnabled || !target.auto_since)) {
       // Only auto-grab uploads published after enabling Auto-Grab
       target.auto_since = new Date().toISOString();
     }
     writeJson(YOUTUBE_FEEDS_FILE, channels);
-    res.json({ ok: true, channel: target, channels });
+    let rolled = 0;
+    if (pruneNow && target.keep_latest) {
+      const settings = readJson<any>(SETTINGS_FILE, {});
+      const r = applyRollingDeletion(target, target.keep_latest, settings);
+      rolled = r.deleted;
+      for (const d of r.dirs) void triggerMediaRefresh(d, settings);
+    }
+    res.json({ ok: true, channel: target, channels, rolled });
+  });
+
+  // What rolling deletion would remove if the channel kept only its newest `keep` videos.
+  app.get('/api/feeds/youtube/:channelId/rolling', (req, res) => {
+    const active = getActiveUser(req);
+    if (!active) {
+      return res.status(401).json({ error: 'Sign in required.' });
+    }
+    const channelId = String(req.params.channelId || '').trim();
+    const ch = readJson<YoutubeFeedChannel[]>(YOUTUBE_FEEDS_FILE, []).find((c) => c.channelId === channelId);
+    if (!ch) return res.status(404).json({ error: 'Channel not found in subscriptions.' });
+    const keep = Math.floor(Number(req.query.keep));
+    const plan = rollingDeletePlan(ch, Number.isFinite(keep) ? keep : 0, readJson<any>(SETTINGS_FILE, {}));
+    res.json({
+      ok: true,
+      total: plan.total,
+      remove: plan.remove.map((v) => ({ name: path.basename(v.path), date: v.dateText })),
+    });
   });
 
   // The channel's folders on drives other than the one it saves to now, so the app can

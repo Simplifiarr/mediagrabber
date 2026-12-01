@@ -466,6 +466,60 @@ export const HomeView: React.FC<HomeViewProps> = ({ user, onGrab, onNotify }) =>
     await load(true);
   };
 
+  // Rolling deletion. Turning it on (or lowering it) deletes the extra videos now, so
+  // list them and ask first.
+  const setKeepLatest = async (ch: YoutubeFeedChannel, input: HTMLInputElement) => {
+    const raw = input.value.trim();
+    const n = raw ? Math.floor(Number(raw)) : 0;
+    if (raw && (!Number.isFinite(n) || n < 1)) {
+      onNotify('error', 'Enter a number of videos (1 or more), or leave it empty to keep everything.');
+      input.value = ch.keep_latest ? String(ch.keep_latest) : '';
+      return;
+    }
+    if ((n || 0) === (ch.keep_latest || 0)) return;
+    if (n) {
+      const res = await fetch(`/api/feeds/youtube/${encodeURIComponent(ch.channelId)}/rolling?keep=${n}`);
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        onNotify('error', d.error || 'Could not check the downloaded videos.');
+        input.value = ch.keep_latest ? String(ch.keep_latest) : '';
+        return;
+      }
+      const remove: { name: string; date: string }[] = Array.isArray(d.remove) ? d.remove : [];
+      if (remove.length > 0) {
+        const shown = remove.slice(0, 15).map((v) => `• ${v.date}  ${v.name}`).join('\n');
+        const extra = remove.length > 15 ? `\n…and ${remove.length - 15} more` : '';
+        const ok = window.confirm(
+          `${ch.title} has ${d.total} downloaded video${d.total === 1 ? '' : 's'}. Keeping the newest ${n} deletes these ${remove.length} now (files can't be recovered):
+
+${shown}${extra}`
+        );
+        if (!ok) {
+          input.value = ch.keep_latest ? String(ch.keep_latest) : '';
+          return;
+        }
+      }
+    }
+    const tag = tagOf(ch);
+    const res = await fetch(`/api/feeds/youtube/${encodeURIComponent(ch.channelId)}/auto`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ auto_download: Boolean(ch.auto_download), auto_mode: modeOf(libs, tag), tag, drive: ch.drive || '', keep_latest: n || 0 }),
+    });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      onNotify('error', d.error || 'Could not save rolling deletion.');
+      return;
+    }
+    if (Array.isArray(d.channels)) setYtChannels(d.channels);
+    onNotify(
+      'success',
+      n
+        ? `${ch.title} keeps its newest ${n} video${n === 1 ? '' : 's'}${d.rolled ? `; deleted ${d.rolled} older` : ''}.`
+        : `${ch.title} keeps all its videos now.`
+    );
+  };
+
   const removeYt = async (ch: YoutubeFeedChannel) => {
     if (!window.confirm(`Stop following ${ch.title}? Downloaded files stay in your library.`)) return;
     await fetch(`/api/feeds/youtube/${encodeURIComponent(ch.channelId)}`, { method: 'DELETE' });
@@ -795,6 +849,15 @@ export const HomeView: React.FC<HomeViewProps> = ({ user, onGrab, onNotify }) =>
                       <Filter className="w-3 h-3" />
                       {filterCount ? `Filters (${filterCount})` : 'Filters'}
                     </button>
+                    {ch.keep_latest ? (
+                      <span
+                        className="px-2 py-0.5 rounded-md border text-[11px] whitespace-nowrap"
+                        style={{ borderColor: 'var(--mg-border)', color: 'var(--mg-muted)' }}
+                        title="Rolling deletion: older downloads are deleted (change in Filters)"
+                      >
+                        Keeps newest {ch.keep_latest}
+                      </span>
+                    ) : null}
                   </div>
                   {showFilters && (
                     <div className="flex flex-col gap-2 pt-1 text-xs">
@@ -855,6 +918,26 @@ export const HomeView: React.FC<HomeViewProps> = ({ user, onGrab, onNotify }) =>
                       <span className="text-[11px]" style={muted}>
                         Filtered-out uploads are hidden here and never auto-grabbed. Skip wins over Only.
                       </span>
+                      <label className="flex flex-col gap-1 pt-1 border-t" style={{ borderColor: 'var(--mg-border)' }}>
+                        <span style={muted}>Rolling deletion: keep only the newest videos (empty = keep all)</span>
+                        <span className="flex items-center gap-2">
+                          <input
+                            type="number"
+                            min={1}
+                            inputMode="numeric"
+                            defaultValue={ch.keep_latest ? String(ch.keep_latest) : ''}
+                            key={`keep-${ch.keep_latest || 0}`}
+                            placeholder="All"
+                            onBlur={(e) => void setKeepLatest(ch, e.target)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+                            }}
+                            className="w-20 px-2 py-1 rounded-md border outline-none text-xs"
+                            style={{ backgroundColor: 'var(--mg-bg)', borderColor: 'var(--mg-border)', color: 'var(--mg-text)' }}
+                          />
+                          <span style={muted}>videos. Older downloads of this channel are deleted from every drive, with their artwork and .nfo.</span>
+                        </span>
+                      </label>
                     </div>
                   )}
                 </header>

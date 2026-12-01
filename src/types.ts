@@ -245,6 +245,8 @@ export interface YoutubeFeedChannel {
   skip_lyric?: boolean;
   skip_words?: string;
   only_words?: string;
+  // Rolling deletion: keep only the newest N downloaded videos.
+  keep_latest?: number;
 }
 
 export interface YoutubeFeedVideo {

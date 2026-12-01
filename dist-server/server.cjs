@@ -36857,6 +36857,79 @@ async function mergeFolderInto(src, dest, progress) {
   });
 }
 var folderMoves = /* @__PURE__ */ new Map();
+var ROLLING_VIDEO_EXT = /\.(mp4|mkv|webm|m4v|mov|avi)$/i;
+function channelVideos(ch, settings) {
+  const tag = ch.tag || "youtube";
+  const videos = [];
+  const walk = (dir) => {
+    let entries = [];
+    try {
+      entries = import_fs.default.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      const p = import_path.default.join(dir, e.name);
+      if (e.isDirectory()) {
+        walk(p);
+        continue;
+      }
+      if (!e.isFile() || !ROLLING_VIDEO_EXT.test(e.name)) continue;
+      let date = NaN;
+      try {
+        const nfo = import_fs.default.readFileSync(p.replace(ROLLING_VIDEO_EXT, ".nfo"), "utf8");
+        const m = nfo.match(/<(aired|premiered)>(\d{4}-\d{2}-\d{2})<\//);
+        if (m) date = Date.parse(`${m[2]}T00:00:00Z`);
+      } catch {
+      }
+      let mtime = 0;
+      try {
+        mtime = import_fs.default.statSync(p).mtimeMs;
+      } catch {
+        continue;
+      }
+      const key = Number.isFinite(date) ? date + mtime % 864e5 / 1e3 : mtime;
+      videos.push({ path: p, date: key, dateText: new Date(Number.isFinite(date) ? date : mtime).toISOString().slice(0, 10) });
+    }
+  };
+  for (const f of findChannelFoldersElsewhere(ch, tag, "", settings)) walk(f.path);
+  return videos.sort((a, b) => b.date - a.date);
+}
+function rollingDeletePlan(ch, keep, settings) {
+  const all = channelVideos(ch, settings);
+  return { total: all.length, remove: keep >= 1 ? all.slice(keep) : [] };
+}
+function escapeRegex(s) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+function applyRollingDeletion(ch, keep, settings) {
+  const { remove } = rollingDeletePlan(ch, keep, settings);
+  const dirs = /* @__PURE__ */ new Set();
+  let deleted = 0;
+  for (const v of remove) {
+    const dir = import_path.default.dirname(v.path);
+    const base = import_path.default.basename(v.path).replace(ROLLING_VIDEO_EXT, "");
+    const side = new RegExp(
+      `^${escapeRegex(base)}(${ROLLING_VIDEO_EXT.source.slice(0, -1)}|\\.(nfo|info\\.json|description|jpg|jpeg|png|webp)|-thumb\\.(jpg|jpeg|png|webp)|\\.[A-Za-z]{2,3}(-[A-Za-z0-9]+)?\\.(srt|vtt|ass))$`,
+      "i"
+    );
+    try {
+      for (const name of import_fs.default.readdirSync(dir)) {
+        if (side.test(name)) import_fs.default.unlinkSync(import_path.default.join(dir, name));
+      }
+      deleted++;
+      dirs.add(dir);
+      console.log(`[rolling] ${ch.title}: deleted ${v.path} (${v.dateText}), keeping newest ${keep}`);
+    } catch (err) {
+      console.warn(`[rolling] ${ch.title}: could not delete ${v.path}: ${err?.message || err}`);
+    }
+    try {
+      if (import_fs.default.readdirSync(dir).length === 0 && /^Season \d+$/i.test(import_path.default.basename(dir))) import_fs.default.rmdirSync(dir);
+    } catch {
+    }
+  }
+  return { deleted, dirs: Array.from(dirs) };
+}
 function allLibraryFolders(settings) {
   const out = [];
   for (const d of getLibraryConfig(settings).drives) {
@@ -38195,6 +38268,7 @@ async function startServer() {
         if (job.file || exitCode === 0) {
           job.status = "done";
           job.progress = 100;
+          setTimeout(() => runRollingDeletions(), 5e3);
           if (detectedEngine === "SPOTIFY") {
             appendArchiveEntry("spotify", job.url);
           } else if (detectedEngine === "GALLERY") {
@@ -38326,6 +38400,7 @@ async function startServer() {
         if (job.file || exitCode === 0) {
           job.status = "done";
           job.progress = 100;
+          setTimeout(() => runRollingDeletions(), 5e3);
           if (job.file) void triggerMediaRefresh(import_path.default.dirname(job.file), settings);
           const history = readJson(HISTORY_FILE, []);
           history.unshift({
@@ -40752,6 +40827,18 @@ Workspace: ${WORKSPACE_ROOT}`,
     return false;
   }
   let autoPollRunning = false;
+  function runRollingDeletions() {
+    const settings = readJson(SETTINGS_FILE, {});
+    for (const ch of readJson(YOUTUBE_FEEDS_FILE, [])) {
+      if (!ch.keep_latest || ch.keep_latest < 1) continue;
+      try {
+        const r = applyRollingDeletion(ch, ch.keep_latest, settings);
+        for (const d of r.dirs) void triggerMediaRefresh(d, settings);
+      } catch (err) {
+        console.warn(`[rolling] ${ch.title}: ${err?.message || err}`);
+      }
+    }
+  }
   async function pollYoutubeAutoDownloads() {
     const channels = readJson(YOUTUBE_FEEDS_FILE, []);
     if (autoPollRunning) {
@@ -40821,6 +40908,7 @@ Workspace: ${WORKSPACE_ROOT}`,
           url: "/"
         });
       }
+      runRollingDeletions();
       return { checked, queuedCount, channels };
     } finally {
       autoPollRunning = false;
@@ -40911,11 +40999,41 @@ Workspace: ${WORKSPACE_ROOT}`,
     if (typeof req.body?.skip_lyric === "boolean") target.skip_lyric = req.body.skip_lyric;
     if (typeof req.body?.skip_words === "string") target.skip_words = req.body.skip_words.slice(0, 500);
     if (typeof req.body?.only_words === "string") target.only_words = req.body.only_words.slice(0, 500);
+    let pruneNow = false;
+    if (req.body?.keep_latest !== void 0) {
+      const n = Math.floor(Number(req.body.keep_latest));
+      const next = Number.isFinite(n) && n >= 1 ? Math.min(n, 1e4) : void 0;
+      pruneNow = Boolean(next) && next !== target.keep_latest;
+      target.keep_latest = next;
+    }
     if (nextEnabled && (!wasEnabled || !target.auto_since)) {
       target.auto_since = (/* @__PURE__ */ new Date()).toISOString();
     }
     writeJson(YOUTUBE_FEEDS_FILE, channels);
-    res.json({ ok: true, channel: target, channels });
+    let rolled = 0;
+    if (pruneNow && target.keep_latest) {
+      const settings = readJson(SETTINGS_FILE, {});
+      const r = applyRollingDeletion(target, target.keep_latest, settings);
+      rolled = r.deleted;
+      for (const d of r.dirs) void triggerMediaRefresh(d, settings);
+    }
+    res.json({ ok: true, channel: target, channels, rolled });
+  });
+  app.get("/api/feeds/youtube/:channelId/rolling", (req, res) => {
+    const active = getActiveUser(req);
+    if (!active) {
+      return res.status(401).json({ error: "Sign in required." });
+    }
+    const channelId = String(req.params.channelId || "").trim();
+    const ch = readJson(YOUTUBE_FEEDS_FILE, []).find((c) => c.channelId === channelId);
+    if (!ch) return res.status(404).json({ error: "Channel not found in subscriptions." });
+    const keep = Math.floor(Number(req.query.keep));
+    const plan = rollingDeletePlan(ch, Number.isFinite(keep) ? keep : 0, readJson(SETTINGS_FILE, {}));
+    res.json({
+      ok: true,
+      total: plan.total,
+      remove: plan.remove.map((v) => ({ name: import_path.default.basename(v.path), date: v.dateText }))
+    });
   });
   app.get("/api/feeds/youtube/:channelId/folders", (req, res) => {
     const active = getActiveUser(req);
