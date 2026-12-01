@@ -109,7 +109,7 @@ export function useNotifications(options?: UseNotificationsOptions) {
     if (!window.isSecureContext) {
       onNotify?.(
         'error',
-        'Browser notifications require HTTPS or localhost (insecure HTTP context blocked).'
+        `Alerts need an https:// address, and this is open at ${window.location.origin}. See Settings > Phone App & Alerts for the https:// address.`
       );
       return false;
     }

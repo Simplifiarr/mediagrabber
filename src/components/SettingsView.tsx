@@ -44,6 +44,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [saving, setSaving] = useState(false);
   const [scanningJellyfin, setScanningJellyfin] = useState(false);
   const [testingWebhook, setTestingWebhook] = useState(false);
+  // Opened over plain http (alerts can't work): the https:// address to use instead.
+  const insecure = typeof window !== 'undefined' && !window.isSecureContext;
+  const [httpsUrls, setHttpsUrls] = useState<string[]>([]);
+  useEffect(() => {
+    if (!insecure) return;
+    fetch('/api/server/https-url')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => setHttpsUrls(Array.isArray(d?.urls) ? d.urls : []))
+      .catch(() => {});
+  }, [insecure]);
   const [cookieStatus, setCookieStatus] = useState<CookieStatusMap | null>(null);
   const [cookiePasteKind, setCookiePasteKind] = useState<'youtube' | 'gallery' | null>(null);
   const [cookiePasteText, setCookiePasteText] = useState('');
@@ -769,6 +779,32 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </h2>
         <div className="text-xs flex flex-col gap-1.5" style={{ color: 'var(--mg-muted)' }}>
           <p>Get a notification on your phone when a download finishes or fails, and open MediaGrabber like an app.</p>
+          {insecure && (
+            <div
+              className="rounded-md border px-3 py-2 flex flex-col gap-1"
+              style={{ borderColor: '#ef4444', color: 'var(--mg-text)' }}
+              role="alert"
+            >
+              <strong>Alerts can't work here: this is open at {window.location.origin}, which isn't https://.</strong>
+              <span>
+                {isInstalled
+                  ? 'This Home Screen app was added from that address and always opens it. Delete it from the Home Screen, open the https:// address below in Safari or Chrome, add it to the Home Screen again, then enable alerts from the new app.'
+                  : 'Open the https:// address below instead (and install the app from there).'}
+              </span>
+              {httpsUrls.length > 0 ? (
+                httpsUrls.map((u) => (
+                  <a key={u} href={u} className="underline break-all" style={{ color: 'var(--mg-accent)' }}>
+                    {u}
+                  </a>
+                ))
+              ) : (
+                <span>
+                  No https:// address found. On the server PC, run{' '}
+                  <code>tailscale serve --bg --https={'<port>'} http://localhost:{window.location.port || '3000'}</code>.
+                </span>
+              )}
+            </div>
+          )}
           <ol className="list-decimal pl-5 flex flex-col gap-0.5">
             <li>
               On your phone, open MediaGrabber through its <strong>https://</strong> Tailscale address (alerts need HTTPS; the plain

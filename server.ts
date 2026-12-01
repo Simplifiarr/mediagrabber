@@ -4737,6 +4737,38 @@ async function startServer() {
     return `powershell -ExecutionPolicy Bypass -File "${SERVICE_SCRIPT}" -${action}${extra}`;
   }
 
+  // This server's HTTPS address, if Tailscale serves it ("tailscale serve" proxying an
+  // https:// address to this port). Phone alerts only work from an https:// page, so the
+  // app links here when it was opened over plain http.
+  let httpsUrlCache: { at: number; urls: string[] } | null = null;
+  app.get('/api/server/https-url', async (req, res) => {
+    if (!getActiveUser(req)) {
+      return res.status(401).json({ error: 'Sign in required.' });
+    }
+    if (!httpsUrlCache || Date.now() - httpsUrlCache.at > 60_000) {
+      const urls: string[] = [];
+      const bin =
+        resolveExecutable('tailscale', IS_WINDOWS ? ['C:\\Program Files\\Tailscale'] : []) || null;
+      if (bin) {
+        try {
+          const { stdout } = await execFileAsync(bin, ['serve', 'status', '--json'], { timeout: 5000, windowsHide: true });
+          const web = (JSON.parse(String(stdout || '{}')).Web || {}) as Record<string, { Handlers?: Record<string, { Proxy?: string }> }>;
+          const mine = new RegExp(`^https?://(localhost|127\\.0\\.0\\.1|\\[::1\\]):${PORT}/?$`, 'i');
+          for (const [hostPort, cfg] of Object.entries(web)) {
+            const root = cfg?.Handlers?.['/'];
+            if (root?.Proxy && mine.test(root.Proxy)) {
+              urls.push(`https://${hostPort.replace(/:443$/, '')}/`);
+            }
+          }
+        } catch {
+          // Tailscale not running or not serving: no address
+        }
+      }
+      httpsUrlCache = { at: Date.now(), urls };
+    }
+    res.json({ ok: true, urls: httpsUrlCache.urls });
+  });
+
   app.get('/api/server/service', async (req, res) => {
     const active = getActiveUser(req);
     if (!active || active.role !== 'admin') {

@@ -40458,6 +40458,32 @@ Workspace: ${WORKSPACE_ROOT}`,
     }
     return `powershell -ExecutionPolicy Bypass -File "${SERVICE_SCRIPT}" -${action}${extra}`;
   }
+  let httpsUrlCache = null;
+  app.get("/api/server/https-url", async (req, res) => {
+    if (!getActiveUser(req)) {
+      return res.status(401).json({ error: "Sign in required." });
+    }
+    if (!httpsUrlCache || Date.now() - httpsUrlCache.at > 6e4) {
+      const urls = [];
+      const bin = resolveExecutable("tailscale", IS_WINDOWS ? ["C:\\Program Files\\Tailscale"] : []) || null;
+      if (bin) {
+        try {
+          const { stdout } = await execFileAsync(bin, ["serve", "status", "--json"], { timeout: 5e3, windowsHide: true });
+          const web = JSON.parse(String(stdout || "{}")).Web || {};
+          const mine = new RegExp(`^https?://(localhost|127\\.0\\.0\\.1|\\[::1\\]):${PORT}/?$`, "i");
+          for (const [hostPort, cfg] of Object.entries(web)) {
+            const root = cfg?.Handlers?.["/"];
+            if (root?.Proxy && mine.test(root.Proxy)) {
+              urls.push(`https://${hostPort.replace(/:443$/, "")}/`);
+            }
+          }
+        } catch {
+        }
+      }
+      httpsUrlCache = { at: Date.now(), urls };
+    }
+    res.json({ ok: true, urls: httpsUrlCache.urls });
+  });
   app.get("/api/server/service", async (req, res) => {
     const active = getActiveUser(req);
     if (!active || active.role !== "admin") {
